@@ -52,6 +52,10 @@ Cria um projeto "Palco" no Claude e cola nas instruções o texto de `instrucoes
 3. Em Rascunhos: revê, completa os `[CONFIRMAR: …]` (a app não deixa agendar enquanto houver algum) e agenda. A data proposta é a próxima vaga livre.
 4. O GitHub Actions publica sozinho (corre de hora a hora; o post sai até ~1 h depois da hora marcada). "Publicar já" envia na hora.
 
+## Carrosséis
+
+Ao registar uma ideia, escolhe o formato **Carrossel**. O Claude escreve os slides (6–10), e no editor vês a pré-visualização, podes editar, reordenar, acrescentar ou remover slides. Ao carregar em **Agendar**, a app gera o PDF e envia-o para `palco-dados/media/`. O visual (nome, linha por baixo e cor) muda-se em Config.
+
 ## Notas
 
 - Publica no máximo **um post por execução**, para nunca saírem vários seguidos.

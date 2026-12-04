@@ -57,6 +57,12 @@ dialog::backdrop{background:#0007}
 .dias input{width:auto}
 .sel{display:flex;gap:10px;align-items:flex-start}
 .sel input{width:20px;height:20px;margin-top:2px;flex:none}
+.preview{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.preview canvas{width:150px;height:auto;flex:none;border-radius:6px;border:1px solid var(--linha);scroll-snap-align:start}
+.slide-ed{border:1px solid var(--linha);border-radius:10px;padding:8px;margin-bottom:8px}
+.slide-ed .meta{justify-content:space-between}
+.slide-ed .meta button{padding:2px 9px}
+.slide-ed input{margin-bottom:6px;font-weight:600}
 </style>
 </head>
 <body>
@@ -74,9 +80,15 @@ dialog::backdrop{background:#0007}
       <label for="novaIdeia" style="margin-top:0">Nova ideia (o que aconteceu, o que aprendeste)</label>
       <textarea id="novaIdeia" rows="4" placeholder="Ex.: Cliente queria migrar 20 anos de histórico. Convencemos a migrar só 3 e arquivar o resto. Arranque correu na primeira semana…"></textarea>
       <div class="linha" style="margin-top:8px">
-        <select id="temaIdeia"></select>
-        <button id="btDitar" style="flex:none" title="Ditar">🎤</button>
-        <button id="btAddIdeia" class="principal" style="flex:none">Guardar</button>
+        <select id="temaIdeia" aria-label="Tema"></select>
+        <select id="formatoIdeia" aria-label="Formato" style="flex:0 0 38%">
+          <option value="texto">Texto</option>
+          <option value="carrossel">Carrossel</option>
+        </select>
+      </div>
+      <div class="acoes" style="justify-content:flex-end">
+        <button id="btDitar" title="Ditar">🎤 Ditar</button>
+        <button id="btAddIdeia" class="principal">Guardar</button>
       </div>
     </div>
     <div class="acoes" style="margin:0 0 10px">
@@ -110,6 +122,13 @@ dialog::backdrop{background:#0007}
       <input id="cfgTemas">
       <label for="cfgTokenLi">Token do LinkedIn gerado em</label>
       <div class="linha"><input id="cfgTokenLi" type="date"><button id="btRenovei" style="flex:none">Renovei hoje</button></div>
+      <b style="display:block;margin-top:16px">Visual dos carrosséis</b>
+      <label for="cfgNome">Nome no rodapé</label>
+      <input id="cfgNome">
+      <label for="cfgCargo">Linha por baixo do nome</label>
+      <input id="cfgCargo" placeholder="ERP consultant">
+      <label for="cfgCor">Cor principal</label>
+      <input id="cfgCor" type="color" style="height:44px;padding:4px">
       <div class="acoes"><button id="btGuardarCfg" class="principal">Guardar</button></div>
     </div>
     <div class="cartao">
@@ -129,10 +148,20 @@ dialog::backdrop{background:#0007}
 </nav>
 
 <dialog id="dlgEditar">
-  <label for="edTexto" style="margin-top:0">Post (em inglês)</label>
+  <div id="edCarrossel" hidden>
+    <label style="margin-top:0">Pré-visualização (desliza)</label>
+    <div class="preview" id="edPreview"></div>
+    <label for="edTitulo">Título do documento (aparece por cima do carrossel)</label>
+    <input id="edTitulo" maxlength="100">
+    <label>Slides</label>
+    <div id="edSlides"></div>
+    <button id="edAddSlide">+ Slide</button>
+  </div>
+  <label for="edTexto" id="edTextoLabel">Post (em inglês)</label>
   <textarea id="edTexto" rows="14"></textarea>
   <div class="contador" id="edContador"></div>
   <p class="meta" id="edGancho"></p>
+  <p class="meta" id="edProblema" style="color:var(--erro)"></p>
   <label for="edData">Publicar em</label>
   <input id="edData" type="datetime-local">
   <div class="acoes">
@@ -173,6 +202,7 @@ const vazio = () => ({
   temas: ['ERP na prática', 'IA aplicada', 'Construir com IA'],
   horario: { dias: [2, 4], hora: '08:00' },
   tokenLinkedInEm: null,
+  carrossel: { nome: 'Manuel', cargo: 'ERP consultant', cor: '#0A66C2' },
   ideias: [],
   posts: []
 });
@@ -184,7 +214,8 @@ const fmtData = iso => iso ? new Date(iso).toLocaleString('pt-PT', { weekday:'sh
 
 /* ---------- GitHub ---------- */
 const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, '')), c => c.charCodeAt(0)));
-function b64e(s){ const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); }
+function b64bytes(b){ let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); }
+const b64e = s => b64bytes(new TextEncoder().encode(s));
 
 async function gh(caminho, opts = {}){
   const r = await fetch('https://api.github.com' + caminho, {
@@ -266,6 +297,130 @@ async function publicarJa(){
   else toast(`Não consegui arrancar a publicação (${r.status}). O token tem permissão "Actions"?`);
 }
 
+// Envia um ficheiro binário (ex.: o PDF do carrossel) para o repositório de dados
+async function enviarFicheiro(caminho, bytes, msg){
+  const atual = await gh(`/repos/${cfg.repo}/contents/${caminho}?ref=main`);
+  const corpo = { message: 'Palco: ' + msg, content: b64bytes(bytes), branch: 'main' };
+  if (atual.ok) corpo.sha = (await atual.json()).sha;
+  const r = await gh(`/repos/${cfg.repo}/contents/${caminho}`, { method: 'PUT', body: JSON.stringify(corpo) });
+  if (!r.ok) throw new Error(`GitHub respondeu ${r.status} ao enviar o PDF`);
+}
+
+/* ---------- Carrossel: desenho dos slides e PDF ---------- */
+const SW = 1080, SH = 1350; // 4:5, o formato que ocupa mais ecrã no feed
+const FONTE = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+function quebrar(ctx, texto, larg){
+  const linhas = [];
+  for (const par of String(texto || '').split('\n')) {
+    if (!par.trim()) { linhas.push(''); continue; }
+    let linha = '';
+    for (const palavra of par.split(/\s+/)) {
+      const tenta = linha ? linha + ' ' + palavra : palavra;
+      if (ctx.measureText(tenta).width <= larg || !linha) linha = tenta;
+      else { linhas.push(linha); linha = palavra; }
+    }
+    linhas.push(linha);
+  }
+  return linhas;
+}
+
+// Escolhe o maior tamanho de letra que cabe na caixa
+function ajustar(ctx, texto, peso, larg, alt, max, min, lh){
+  for (let t = max; t >= min; t -= 2) {
+    ctx.font = `${peso} ${t}px ${FONTE}`;
+    const linhas = quebrar(ctx, texto, larg);
+    if (linhas.length * t * lh <= alt) return { linhas, t };
+  }
+  ctx.font = `${peso} ${min}px ${FONTE}`;
+  return { linhas: quebrar(ctx, texto, larg), t: min };
+}
+
+function escrever(ctx, bloco, x, y, lh){
+  bloco.linhas.forEach((l, i) => ctx.fillText(l, x, y + i * bloco.t * lh));
+  return y + bloco.linhas.length * bloco.t * lh;
+}
+
+function desenharSlide(canvas, slide, i, n, estilo){
+  const ctx = canvas.getContext('2d');
+  const k = canvas.width / SW;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.textBaseline = 'top';
+  const cor = estilo.cor || '#0A66C2';
+  const capa = i === 0, fim = i === n - 1 && n > 2;
+  const escuro = '#16202E';
+  const M = 96, L = SW - 2 * M;
+
+  ctx.fillStyle = capa ? cor : fim ? escuro : '#FAF8F3';
+  ctx.fillRect(0, 0, SW, SH);
+  const claro = capa || fim;
+  const corTitulo = claro ? '#FFFFFF' : escuro;
+  const corTexto = claro ? 'rgba(255,255,255,.86)' : '#3A4656';
+
+  // Bloco de conteúdo centrado na vertical entre o topo e o rodapé
+  const TOPO = 110, BASE = SH - 210, ALT = BASE - TOPO;
+  const t = capa ? ajustar(ctx, slide.titulo, 800, L, ALT * 0.55, 112, 56, 1.1)
+                 : ajustar(ctx, slide.titulo, 750, L, ALT * 0.38, 84, 46, 1.12);
+  const lhT = capa ? 1.1 : 1.12, hT = t.linhas.length * t.t * lhT;
+  const cab = capa ? 10 + 56 : fim ? 0 : 64 + 36; // barra da capa ou número do slide
+  const gap = slide.texto ? (capa ? 48 : 44) : 0;
+  const s = slide.texto ? ajustar(ctx, slide.texto, 400, L, ALT - cab - hT - gap, capa ? 48 : 52, 28, 1.4) : null;
+  const hS = s ? s.linhas.length * s.t * 1.4 : 0;
+  let y = TOPO + Math.max(0, (ALT - (cab + hT + gap + hS)) / 2);
+  if (capa) { ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(M, y, 90, 10); y += cab; }
+  else if (!fim) { ctx.font = `800 64px ${FONTE}`; ctx.fillStyle = cor; ctx.fillText(String(i).padStart(2, '0'), M, y); y += cab; }
+  ctx.font = `${capa ? 800 : 750} ${t.t}px ${FONTE}`; ctx.fillStyle = corTitulo;
+  y = escrever(ctx, t, M, y, lhT);
+  if (s) { ctx.font = `400 ${s.t}px ${FONTE}`; ctx.fillStyle = corTexto; escrever(ctx, s, M, y + gap, 1.4); }
+
+  // rodapé
+  ctx.fillStyle = claro ? 'rgba(255,255,255,.25)' : '#E2DED5';
+  ctx.fillRect(M, SH - 170, L, 2);
+  ctx.font = `700 34px ${FONTE}`; ctx.fillStyle = claro ? '#FFFFFF' : cor;
+  ctx.fillText(estilo.nome || '', M, SH - 136);
+  if (estilo.cargo) { ctx.font = `400 28px ${FONTE}`; ctx.fillStyle = claro ? 'rgba(255,255,255,.75)' : '#6B7480'; ctx.fillText(estilo.cargo, M, SH - 92); }
+  ctx.textAlign = 'right';
+  ctx.font = `600 30px ${FONTE}`; ctx.fillStyle = claro ? 'rgba(255,255,255,.85)' : '#6B7480';
+  ctx.fillText(capa ? 'Swipe →' : `${i + 1}/${n}`, SW - M, SH - 130);
+  ctx.textAlign = 'left';
+}
+
+function montarPdf(imagens, w, h){
+  const enc = new TextEncoder(), partes = [], offs = [];
+  let pos = 0;
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; partes.push(b); pos += b.length; };
+  const obj = (num, corpo) => { offs[num] = pos; add(`${num} 0 obj\n`); corpo(); add('\nendobj\n'); };
+  const pw = w / 2, ph = h / 2, n = imagens.length;
+  add('%PDF-1.4\n'); add(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add(`<< /Type /Pages /Kids [${imagens.map((_, k) => `${3 + 3 * k} 0 R`).join(' ')}] /Count ${n} >>`));
+  imagens.forEach((img, k) => {
+    const p = 3 + 3 * k, cs = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    obj(p, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${p + 2} 0 R >> >> /Contents ${p + 1} 0 R >>`));
+    obj(p + 1, () => add(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(p + 2, () => { add(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>\nstream\n`); add(img); add('\nendstream'); });
+  });
+  const total = 3 + 3 * n, xref = pos;
+  let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let i = 1; i < total; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  add(x);
+  add(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const out = new Uint8Array(pos); let o = 0;
+  for (const b of partes) { out.set(b, o); o += b.length; }
+  return out;
+}
+
+async function gerarPdf(slides, estilo){
+  const imagens = [];
+  for (let i = 0; i < slides.length; i++) {
+    const c = document.createElement('canvas'); c.width = SW; c.height = SH;
+    desenharSlide(c, slides[i], i, slides.length, estilo);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+    imagens.push(new Uint8Array(await blob.arrayBuffer()));
+  }
+  return montarPdf(imagens, SW, SH);
+}
+
 /* ---------- Estado efetivo de cada post ---------- */
 function estadoDe(p){
   const e = estadoPub.posts[p.id];
@@ -305,6 +460,7 @@ function cartaoPost(p, botoes){
   const g = p.texto.slice(0, GANCHO), resto = p.texto.slice(GANCHO);
   const meta = [
     p.tema ? `<span class="chip">${esc(p.tema)}</span>` : '',
+    p.tipo === 'carrossel' ? `<span class="chip">carrossel · ${(p.slides || []).length} slides</span>` : '',
     ef.estado === 'erro' ? `<span class="chip erro">falhou</span>` : '',
     ef.estado === 'publicado' ? `<span>${fmtData(ef.em)}</span>` : (p.agendadoPara && p.estado === 'agendado' ? `<span>🗓️ ${fmtData(p.agendadoPara)}</span>` : ''),
     `<span>${p.texto.length} car.</span>`
@@ -333,7 +489,7 @@ function render(){
     <div class="cartao"><div class="sel">
       <input type="checkbox" data-sel="${i.id}" ${selecionadas.has(i.id) ? 'checked' : ''} aria-label="Selecionar">
       <div style="flex:1">
-        <div class="meta"><span class="chip">${esc(i.tema)}</span><span>${fmtData(i.criadaEm)}</span></div>
+        <div class="meta"><span class="chip">${esc(i.tema)}</span>${i.formato === 'carrossel' ? '<span class="chip">carrossel</span>' : ''}<span>${fmtData(i.criadaEm)}</span></div>
         <div class="texto">${esc(i.texto)}</div>
         <div class="acoes"><button class="perigo" data-apagar-ideia="${i.id}">Apagar</button></div>
       </div>
@@ -387,12 +543,14 @@ function preencherConfig(){
   $('#cfgHora').value = dados.horario.hora;
   $('#cfgTemas').value = dados.temas.join(', ');
   $('#cfgTokenLi').value = dados.tokenLinkedInEm || '';
+  const est = estiloCarrossel();
+  $('#cfgNome').value = est.nome; $('#cfgCargo').value = est.cargo; $('#cfgCor').value = est.cor;
 }
 
 /* ---------- Gerar e importar ---------- */
 function pedidoClaude(){
-  const ideias = dados.ideias.filter(i => selecionadas.has(i.id)).map(i => ({ id: i.id, tema: i.tema, texto: i.texto }));
-  return `Pedido da app Palco: quero um post do LinkedIn em inglês para cada ideia, seguindo as instruções do projeto. Começa pelas perguntas do passo 1; só depois das minhas respostas me dás o bloco JSON {"rascunhos":[...]}.\n\n\`\`\`json\n${JSON.stringify({ ideias }, null, 2)}\n\`\`\``;
+  const ideias = dados.ideias.filter(i => selecionadas.has(i.id)).map(i => ({ id: i.id, tema: i.tema, formato: i.formato || 'texto', texto: i.texto }));
+  return `Pedido da app Palco: quero um post do LinkedIn em inglês para cada ideia, no formato indicado (texto ou carrossel), seguindo as instruções do projeto. Começa pelas perguntas do passo 1; só depois das minhas respostas me dás o bloco JSON {"rascunhos":[...]}.\n\n\`\`\`json\n${JSON.stringify({ ideias }, null, 2)}\n\`\`\``;
 }
 
 function extrairJson(txt){
@@ -415,7 +573,10 @@ async function importar(){
     for (const r of novos) {
       if (d.posts.some(p => p.id === r.id)) continue;
       const ideia = d.ideias.find(i => i.id === r.ideiaId);
-      d.posts.push({ id: r.id, ideiaId: r.ideiaId || null, tema: ideia?.tema || '', texto: r.texto.trim(), estado: 'rascunho', criadoEm: new Date().toISOString() });
+      const post = { id: r.id, ideiaId: r.ideiaId || null, tema: ideia?.tema || '', tipo: 'texto', texto: r.texto.trim(), estado: 'rascunho', criadoEm: new Date().toISOString() };
+      const slides = Array.isArray(r.slides) ? r.slides.filter(x => x && (x.titulo || x.texto)).map(x => ({ titulo: String(x.titulo || '').trim(), texto: String(x.texto || '').trim() })) : [];
+      if (slides.length) { post.tipo = 'carrossel'; post.slides = slides; post.titulo = String(r.titulo || slides[0].titulo || 'Carousel').trim().slice(0, 100); }
+      d.posts.push(post);
       if (ideia) ideia.usada = true;
     }
   });
@@ -423,38 +584,99 @@ async function importar(){
 }
 
 /* ---------- Editor ---------- */
+let edTipo = 'texto', edSlides = [], tPrev = null;
+const estiloCarrossel = () => ({ nome: 'Manuel', cargo: '', cor: '#0A66C2', ...(dados.carrossel || {}) });
+
 function abrirEditor(id){
   const p = dados.posts.find(x => x.id === id); if (!p) return;
   editarId = id;
+  edTipo = p.tipo === 'carrossel' ? 'carrossel' : 'texto';
+  edSlides = (p.slides || []).map(x => ({ ...x }));
+  $('#edCarrossel').hidden = edTipo !== 'carrossel';
+  $('#edTextoLabel').textContent = edTipo === 'carrossel' ? 'Texto do post (acompanha o carrossel, em inglês)' : 'Post (em inglês)';
+  $('#edTitulo').value = p.titulo || '';
   $('#edTexto').value = p.texto;
   $('#edData').value = paraLocal(p.estado === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) > new Date() ? new Date(p.agendadoPara) : proximaVaga());
+  if (edTipo === 'carrossel') { desenharEditorSlides(); desenharPreview(); }
   atualizarContador();
   $('#dlgEditar').showModal();
 }
+
+function desenharEditorSlides(){
+  const n = edSlides.length;
+  $('#edSlides').innerHTML = edSlides.map((sl, i) => `
+    <div class="slide-ed">
+      <div class="meta"><b>${i === 0 ? 'Capa' : i === n - 1 && n > 2 ? `Slide ${i + 1} · fecho` : `Slide ${i + 1}`}</b>
+        <span>${i > 0 ? `<button data-sobe-slide="${i}" title="Subir">↑</button>` : ''} <button class="perigo" data-tira-slide="${i}" title="Remover">✕</button></span></div>
+      <input data-slide-titulo="${i}" value="${esc(sl.titulo)}" placeholder="Título">
+      <textarea data-slide-texto="${i}" rows="3" placeholder="Texto">${esc(sl.texto)}</textarea>
+    </div>`).join('');
+}
+
+function desenharPreview(){
+  const caixa = $('#edPreview');
+  while (caixa.children.length > edSlides.length) caixa.lastChild.remove();
+  while (caixa.children.length < edSlides.length) { const c = document.createElement('canvas'); c.width = 432; c.height = 540; caixa.appendChild(c); }
+  const estilo = estiloCarrossel();
+  edSlides.forEach((sl, i) => desenharSlide(caixa.children[i], sl, i, edSlides.length, estilo));
+}
+const agendarPreview = () => { clearTimeout(tPrev); tPrev = setTimeout(desenharPreview, 250); };
+
+function problemasEdicao(){
+  const t = $('#edTexto').value;
+  const tudo = [t, $('#edTitulo').value, ...edSlides.flatMap(x => [x.titulo, x.texto])].join('\n');
+  if ((tudo.match(/\[CONFIRMAR[^\]]*\]/g) || []).length) return 'Ainda há [CONFIRMAR] por completar';
+  if (!t.trim()) return 'O texto do post está vazio';
+  if (t.length > LIMITE) return `O texto passa dos ${LIMITE} caracteres`;
+  if (edTipo === 'carrossel') {
+    if (edSlides.length < 2) return 'Um carrossel precisa de pelo menos 2 slides';
+    if (edSlides.some(x => !x.titulo.trim())) return 'Há slides sem título';
+    if (!$('#edTitulo').value.trim()) return 'Falta o título do documento';
+  }
+  return '';
+}
+
 function atualizarContador(){
   const t = $('#edTexto').value, n = t.length;
   const c = $('#edContador'); c.textContent = `${n} / ${LIMITE}`; c.classList.toggle('mau', n > LIMITE);
   const corte = t.slice(0, GANCHO).replace(/\s+\S*$/, '');
   $('#edGancho').textContent = 'Antes do "ver mais": ' + (corte || '—') + (n > GANCHO ? '…' : '');
-  const pend = (t.match(/\[CONFIRMAR[^\]]*\]/g) || []).length;
-  $('#edAgendar').disabled = n === 0 || n > LIMITE || pend > 0;
-  $('#edAgendar').title = pend ? 'Ainda há [CONFIRMAR] no texto' : '';
+  const prob = problemasEdicao();
+  $('#edProblema').textContent = prob;
+  $('#edAgendar').disabled = !!prob;
 }
+
 async function guardarEdicao(agendar){
   const id = editarId, texto = $('#edTexto').value.trim();
-  let quando = null;
+  const titulo = $('#edTitulo').value.trim(), slides = edSlides.map(x => ({ titulo: x.titulo.trim(), texto: x.texto.trim() }));
+  const carrossel = edTipo === 'carrossel';
+  let quando = null, documento = null;
   if (agendar) {
     quando = new Date($('#edData').value);
     if (isNaN(quando)) return toast('Escolhe a data');
     if (quando < new Date(Date.now() - 60000)) return toast('Essa data já passou');
+    if (carrossel) {
+      const bt = $('#edAgendar'); bt.disabled = true; bt.textContent = 'A gerar o PDF…';
+      try {
+        const pdf = await gerarPdf(slides, estiloCarrossel());
+        documento = `media/${id}.pdf`;
+        await enviarFicheiro(documento, pdf, 'PDF do carrossel');
+      } catch (e) {
+        toast(e.message || 'Não consegui gerar ou enviar o PDF');
+        return;
+      } finally { bt.textContent = 'Agendar'; atualizarContador(); }
+    }
   }
   $('#dlgEditar').close();
   await alterar(agendar ? 'post agendado' : 'rascunho editado', d => {
     const p = d.posts.find(x => x.id === id); if (!p) return;
     p.texto = texto;
-    if (agendar) { p.estado = 'agendado'; p.agendadoPara = quando.toISOString(); }
+    if (carrossel) { p.titulo = titulo; p.slides = slides; }
+    if (agendar) { p.estado = 'agendado'; p.agendadoPara = quando.toISOString(); if (documento) p.documento = documento; }
+    else if (carrossel && p.estado === 'agendado') { p.estado = 'rascunho'; delete p.agendadoPara; } // slides mudaram: o PDF tem de ser gerado de novo
   });
   if (agendar) { toast('Agendado para ' + fmtData(quando.toISOString())); mostrar('fila'); }
+  else if (carrossel) toast('Guardado como rascunho — agenda de novo para gerar o PDF');
 }
 
 /* ---------- Eventos ---------- */
@@ -463,11 +685,24 @@ $('#btRecarregar').onclick = carregar;
 
 $('#btAddIdeia').onclick = async () => {
   const texto = $('#novaIdeia').value.trim(); if (!texto) return;
-  const ideia = { id: novoId(), texto, tema: $('#temaIdeia').value, criadaEm: new Date().toISOString() };
+  const ideia = { id: novoId(), texto, tema: $('#temaIdeia').value, formato: $('#formatoIdeia').value, criadaEm: new Date().toISOString() };
   $('#novaIdeia').value = '';
   await alterar('nova ideia', d => { if (!d.ideias.some(i => i.id === ideia.id)) d.ideias.push(ideia); });
   toast('Ideia guardada');
 };
+
+$('#edSlides').addEventListener('input', e => {
+  const ds = e.target.dataset;
+  if (ds.slideTitulo !== undefined) edSlides[+ds.slideTitulo].titulo = e.target.value;
+  if (ds.slideTexto !== undefined) edSlides[+ds.slideTexto].texto = e.target.value;
+  agendarPreview(); atualizarContador();
+});
+$('#edAddSlide').onclick = () => {
+  const n = edSlides.length;
+  edSlides.splice(n > 2 ? n - 1 : n, 0, { titulo: '', texto: '' }); // entra antes do fecho
+  desenharEditorSlides(); desenharPreview(); atualizarContador();
+};
+$('#edTitulo').oninput = atualizarContador;
 
 document.addEventListener('change', e => {
   const id = e.target.dataset?.sel; if (!id) return;
@@ -482,6 +717,8 @@ document.addEventListener('click', async e => {
   if (ds.apagarIdeia && confirm('Apagar esta ideia?')) await alterar('ideia apagada', d => { d.ideias = d.ideias.filter(i => i.id !== ds.apagarIdeia); });
   if (ds.apagarPost && confirm('Apagar este rascunho?')) await alterar('rascunho apagado', d => { d.posts = d.posts.filter(p => p.id !== ds.apagarPost); });
   if (ds.editar) abrirEditor(ds.editar);
+  if (ds.tiraSlide !== undefined && confirm('Remover este slide?')) { edSlides.splice(+ds.tiraSlide, 1); desenharEditorSlides(); desenharPreview(); atualizarContador(); }
+  if (ds.sobeSlide !== undefined) { const i = +ds.sobeSlide; [edSlides[i - 1], edSlides[i]] = [edSlides[i], edSlides[i - 1]]; desenharEditorSlides(); desenharPreview(); }
   if (ds.desagendar) await alterar('post desagendado', d => { const p = d.posts.find(x => x.id === ds.desagendar); if (p) { p.estado = 'rascunho'; delete p.agendadoPara; } });
   if (ds.repetir) { await alterar('nova tentativa', d => { const p = d.posts.find(x => x.id === ds.repetir); if (p) p.tentativa = (estadoPub.posts[p.id]?.tentativa || 0) + 1; }); await publicarJa(); }
   if (ds.ja && confirm('Publicar este post agora?')) {
@@ -518,7 +755,8 @@ $('#btGuardarCfg').onclick = async () => {
   const hora = $('#cfgHora').value || '08:00';
   const temas = $('#cfgTemas').value.split(',').map(s => s.trim()).filter(Boolean);
   const tokenEm = $('#cfgTokenLi').value || null;
-  await alterar('configuração', d => { d.horario = { dias, hora }; if (temas.length) d.temas = temas; d.tokenLinkedInEm = tokenEm; });
+  const carrossel = { nome: $('#cfgNome').value.trim(), cargo: $('#cfgCargo').value.trim(), cor: $('#cfgCor').value };
+  await alterar('configuração', d => { d.horario = { dias, hora }; if (temas.length) d.temas = temas; d.tokenLinkedInEm = tokenEm; d.carrossel = carrossel; });
   toast('Configuração guardada');
 };
 $('#btCopiarInstr').onclick = async () => {
@@ -543,9 +781,9 @@ $('#btCopiarInstr').onclick = async () => {
       const ta = $('#novaIdeia');
       for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) ta.value += (ta.value && !ta.value.endsWith(' ') ? ' ' : '') + ev.results[i][0].transcript.trim();
     };
-    rec.onend = () => { rec = null; bt.textContent = '🎤'; };
+    rec.onend = () => { rec = null; bt.textContent = '🎤 Ditar'; };
     rec.onerror = ev => toast('Ditado: ' + ev.error);
-    rec.start(); bt.textContent = '⏹';
+    rec.start(); bt.textContent = '⏹ Parar';
   };
 })();
 

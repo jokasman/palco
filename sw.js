@@ -1,5 +1,5 @@
 // Palco — service worker: rede primeiro, cache como reserva (funciona offline com a última versão)
-const CACHE = 'palco-v2';
+const CACHE = 'palco-v3';
 const BASE = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './instrucoes-claude.md'];
 
 self.addEventListener('install', e => {
