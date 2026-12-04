@@ -1,0 +1,60 @@
+# Palco
+
+Sistema pessoal de publicações no LinkedIn: ideias → rascunhos com o Claude → revisão → agendamento → publicação automática.
+
+```
+ Telemóvel (app Palco)           Claude (projeto "Palco")         GitHub (palco-dados, privado)        LinkedIn
+ ─────────────────────           ────────────────────────         ─────────────────────────────        ────────
+ 1. Regista/dita ideias  ──►  2. Gera rascunhos em inglês
+ 3. Importa, revê, agenda ◄──      (bloco JSON)
+                          ──────────────────────────────────►  dados.json
+                                                               Actions de hora a hora ───────────►  post publicado
+                          ◄──────────────────────────────────  estado.json (publicado / erro)
+```
+
+- **palco** (este repositório, público, GitHub Pages): a app.
+- **palco-dados** (privado): os teus dados e o GitHub Actions que publica.
+
+## Configuração (uma vez, ~30 min)
+
+### 1. Repositórios
+1. Cria `jokasman/palco` **público** com o conteúdo desta pasta. Settings → Pages → Deploy from branch → `main` / root.
+2. Cria `jokasman/palco-dados` **privado** com o conteúdo da pasta `palco-dados`. O branch tem de se chamar `main`.
+
+### 2. App no LinkedIn
+1. Em linkedin.com/developers → **Create app**. O LinkedIn pede uma Página associada: se não fores administrador da página da empresa, cria uma Página simples tua só para isto.
+2. Separador **Products**: adiciona **Share on LinkedIn** e **Sign In with LinkedIn using OpenID Connect** (ambos self-serve).
+3. **Docs and tools → OAuth Token Tools → Token generator**: escolhe a app, fluxo "Member authorization code", scopes `openid`, `profile`, `w_member_social`. Autoriza e copia o token. Se o gerador se queixar do redirect URL, adiciona em **Auth → Authorized redirect URLs** o endereço que ele indicar e repete.
+4. Em `palco-dados` → Settings → Secrets and variables → Actions → **New repository secret**: `LINKEDIN_TOKEN` = o token.
+
+> O token dura **60 dias**. A app avisa-te 10 dias antes. Para renovar: repete o passo 3–4 e carrega em "Renovei hoje" na Config. da app.
+
+### 3. Token do GitHub para a app
+GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate:
+- Repository access: **só** `palco-dados`
+- Permissions: **Contents: Read and write**, **Actions: Read and write**
+- Expiração: 1 ano
+
+Este token fica guardado apenas no telemóvel (localStorage).
+
+### 4. App
+1. Abre `https://jokasman.github.io/palco/` no telemóvel e instala ("Adicionar ao ecrã principal").
+2. Config.: repositório `jokasman/palco-dados` + token do GitHub → **Ligar**.
+3. Define dias e hora de publicação (por omissão terça e quinta às 08:00) e a data do token do LinkedIn.
+
+### 5. Projeto no Claude
+Cria um projeto "Palco" no Claude e cola nas instruções o texto de `instrucoes-claude.md` (na app: Config. → "Copiar instruções do projeto").
+
+## Uso semanal
+
+1. **Durante a semana:** depois de uma implementação, formação ou especificação, regista a ideia (dá para ditar 🎤).
+2. **Uma vez por semana (~30 min):** seleciona 2–3 ideias → "Gerar rascunhos" (copia o pedido) → cola no projeto Palco do Claude → copia a resposta → "Importar".
+3. Em Rascunhos: revê, completa os `[CONFIRMAR: …]` (a app não deixa agendar enquanto houver algum) e agenda. A data proposta é a próxima vaga livre.
+4. O GitHub Actions publica sozinho (corre de hora a hora; o post sai até ~1 h depois da hora marcada). "Publicar já" envia na hora.
+
+## Notas
+
+- Publica no máximo **um post por execução**, para nunca saírem vários seguidos.
+- Se a publicação falhar, o post aparece em Agendados com o erro e o botão "Tentar de novo". Falhas do token aparecem como aviso vermelho no topo, e o GitHub manda-te um email.
+- Versão da API: variável `LINKEDIN_VERSION` em `palco-dados` (por omissão `202608`). Quando o LinkedIn retirar essa versão (~1 ano), muda para uma mais recente no formato `AAAAMM`.
+- Custos: zero. O Actions usa ~480 min/mês dos 2000 grátis para repositórios privados.

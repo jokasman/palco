@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Palco</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0a66c2">
+<style>
+:root{--azul:#0a66c2;--fundo:#f4f2ee;--cartao:#fff;--texto:#1d1d1f;--suave:#666;--linha:#e0ddd6;--erro:#b3261e;--ok:#1e7a3c;--aviso:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--fundo:#121212;--cartao:#1e1e1e;--texto:#eee;--suave:#aaa;--linha:#333;--erro:#ff8a80;--ok:#7bd88f;--aviso:#ffcc66}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fundo);color:var(--texto);padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--azul);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:8px}
+header h1{font-size:19px;margin:0;flex:1}
+header small{opacity:.85;font-size:12px}
+header button{background:none;border:0;color:#fff;font-size:20px;padding:4px 8px}
+main{max-width:720px;margin:0 auto;padding:12px}
+section{display:none}section.ativa{display:block}
+h2{font-size:17px;margin:8px 4px 12px}
+.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:12px;margin-bottom:10px}
+.meta{font-size:13px;color:var(--suave);display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.chip{background:color-mix(in srgb,var(--azul) 14%,transparent);color:var(--azul);border-radius:99px;padding:1px 8px;font-size:12px}
+.chip.erro{background:color-mix(in srgb,var(--erro) 14%,transparent);color:var(--erro)}
+.texto{white-space:pre-wrap;word-wrap:break-word}
+.gancho{font-weight:600}
+.resto{color:var(--suave);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button,.botao{font:inherit;border:1px solid var(--linha);background:var(--cartao);color:var(--texto);border-radius:8px;padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-block}
+button.principal{background:var(--azul);border-color:var(--azul);color:#fff}
+button.perigo{color:var(--erro)}
+button:disabled{opacity:.5}
+textarea,input,select{font:inherit;width:100%;border:1px solid var(--linha);border-radius:8px;padding:9px;background:var(--cartao);color:var(--texto)}
+textarea{resize:vertical}
+label{display:block;font-size:14px;color:var(--suave);margin:10px 0 4px}
+.linha{display:flex;gap:8px;align-items:center}
+.linha>*{flex:1}
+.contador{font-size:12px;color:var(--suave);text-align:right}
+.contador.mau{color:var(--erro)}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--cartao);border-top:1px solid var(--linha);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:9px 2px;font-size:12px;color:var(--suave)}
+nav button b{display:block;font-size:18px;font-weight:400}
+nav button.ativa{color:var(--azul)}
+.badge{background:var(--azul);color:#fff;border-radius:99px;font-size:10px;padding:0 5px;margin-left:2px}
+.aviso{border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+.aviso.amarelo{background:color-mix(in srgb,var(--aviso) 16%,transparent);color:var(--aviso)}
+.aviso.vermelho{background:color-mix(in srgb,var(--erro) 14%,transparent);color:var(--erro)}
+.vazio{color:var(--suave);text-align:center;padding:24px 8px}
+dialog{border:0;border-radius:14px;padding:16px;width:min(680px,96vw);background:var(--cartao);color:var(--texto)}
+dialog::backdrop{background:#0007}
+#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#323232;color:#fff;padding:9px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;max-width:90vw}
+#toast.ver{opacity:1}
+.dias{display:flex;gap:4px;flex-wrap:wrap}
+.dias label{margin:0;display:flex;gap:4px;align-items:center;color:var(--texto);border:1px solid var(--linha);border-radius:8px;padding:4px 8px}
+.dias input{width:auto}
+.sel{display:flex;gap:10px;align-items:flex-start}
+.sel input{width:20px;height:20px;margin-top:2px;flex:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Palco</h1>
+  <small id="estadoSync"></small>
+  <button id="btRecarregar" title="Recarregar">⟳</button>
+</header>
+
+<main>
+  <div id="avisos"></div>
+
+  <section id="v-ideias">
+    <div class="cartao">
+      <label for="novaIdeia" style="margin-top:0">Nova ideia (o que aconteceu, o que aprendeste)</label>
+      <textarea id="novaIdeia" rows="4" placeholder="Ex.: Cliente queria migrar 20 anos de histórico. Convencemos a migrar só 3 e arquivar o resto. Arranque correu na primeira semana…"></textarea>
+      <div class="linha" style="margin-top:8px">
+        <select id="temaIdeia"></select>
+        <button id="btDitar" style="flex:none" title="Ditar">🎤</button>
+        <button id="btAddIdeia" class="principal" style="flex:none">Guardar</button>
+      </div>
+    </div>
+    <div class="acoes" style="margin:0 0 10px">
+      <button id="btGerar" class="principal">Gerar rascunhos (0)</button>
+      <button id="btImportar">Importar resposta do Claude</button>
+    </div>
+    <div id="listaIdeias"></div>
+  </section>
+
+  <section id="v-rascunhos"><h2>Rascunhos</h2><div id="listaRascunhos"></div></section>
+  <section id="v-fila"><h2>Agendados</h2><div id="listaFila"></div></section>
+  <section id="v-publicados"><h2>Publicados</h2><div id="listaPublicados"></div></section>
+
+  <section id="v-config">
+    <h2>Configuração</h2>
+    <div class="cartao">
+      <b>Ligação ao GitHub</b> <span class="meta">(fica só neste dispositivo)</span>
+      <label for="cfgRepo">Repositório de dados (privado)</label>
+      <input id="cfgRepo" placeholder="jokasman/palco-dados">
+      <label for="cfgToken">Token do GitHub (fine-grained, só esse repositório)</label>
+      <input id="cfgToken" type="password" autocomplete="off" placeholder="github_pat_…">
+      <div class="acoes"><button id="btLigar" class="principal">Ligar</button></div>
+    </div>
+    <div class="cartao" id="cfgPartilhada">
+      <b>Publicação</b>
+      <label>Dias de publicação</label>
+      <div class="dias" id="cfgDias"></div>
+      <label for="cfgHora">Hora (hora de Lisboa; sai até ~1 h depois)</label>
+      <input id="cfgHora" type="time">
+      <label for="cfgTemas">Temas (separados por vírgula)</label>
+      <input id="cfgTemas">
+      <label for="cfgTokenLi">Token do LinkedIn gerado em</label>
+      <div class="linha"><input id="cfgTokenLi" type="date"><button id="btRenovei" style="flex:none">Renovei hoje</button></div>
+      <div class="acoes"><button id="btGuardarCfg" class="principal">Guardar</button></div>
+    </div>
+    <div class="cartao">
+      <b>Projeto no Claude</b>
+      <p class="meta">Cria um projeto "Palco" no Claude e cola estas instruções.</p>
+      <button id="btCopiarInstr">Copiar instruções do projeto</button>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-v="ideias" class="ativa"><b>💡</b>Ideias</button>
+  <button data-v="rascunhos"><b>✏️</b>Rascunhos<span class="badge" id="nRasc" hidden></span></button>
+  <button data-v="fila"><b>🗓️</b>Agendados<span class="badge" id="nFila" hidden></span></button>
+  <button data-v="publicados"><b>✅</b>Publicados</button>
+  <button data-v="config"><b>⚙️</b>Config.</button>
+</nav>
+
+<dialog id="dlgEditar">
+  <label for="edTexto" style="margin-top:0">Post (em inglês)</label>
+  <textarea id="edTexto" rows="14"></textarea>
+  <div class="contador" id="edContador"></div>
+  <p class="meta" id="edGancho"></p>
+  <label for="edData">Publicar em</label>
+  <input id="edData" type="datetime-local">
+  <div class="acoes">
+    <button id="edAgendar" class="principal">Agendar</button>
+    <button id="edGuardar">Guardar rascunho</button>
+    <button id="edCancelar">Cancelar</button>
+  </div>
+</dialog>
+
+<dialog id="dlgImportar">
+  <b>Importar rascunhos</b>
+  <p class="meta">1. O pedido já foi copiado — cola-o no projeto "Palco" do Claude.<br>2. Copia a resposta inteira e cola-a aqui.</p>
+  <textarea id="imTexto" rows="10" placeholder='{"rascunhos":[…]}'></textarea>
+  <div class="acoes">
+    <button id="imOk" class="principal">Importar</button>
+    <button id="imCancelar">Cancelar</button>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const CFG = 'palco.cfg', CACHE = 'palco.cache';
+const DIAS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const LIMITE = 3000, GANCHO = 210;
+
+let cfg = lerLS(CFG);
+let dados = null, shaDados = null, estadoPub = { posts: {}, alerta: null };
+let selecionadas = new Set();
+let editarId = null;
+
+function lerLS(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const vazio = () => ({
+  versao: 1,
+  temas: ['ERP na prática', 'IA aplicada', 'Construir com IA'],
+  horario: { dias: [2, 4], hora: '08:00' },
+  tokenLinkedInEm: null,
+  ideias: [],
+  posts: []
+});
+
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('ver'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('ver'), 2600); }
+function sync(msg){ $('#estadoSync').textContent = msg; }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtData = iso => iso ? new Date(iso).toLocaleString('pt-PT', { weekday:'short', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+
+/* ---------- GitHub ---------- */
+const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g, '')), c => c.charCodeAt(0)));
+function b64e(s){ const b = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); }
+
+async function gh(caminho, opts = {}){
+  const r = await fetch('https://api.github.com' + caminho, {
+    ...opts,
+    cache: 'no-store',
+    headers: {
+      Authorization: 'Bearer ' + cfg.token,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(opts.body ? { 'Content-Type': 'application/json' } : {})
+    }
+  });
+  if (r.status === 401) throw new Error('Token do GitHub inválido ou expirado (ver Config.)');
+  return r;
+}
+
+async function lerFicheiro(nome){
+  const r = await gh(`/repos/${cfg.repo}/contents/${nome}?ref=main`);
+  if (r.status === 404) return { json: null, sha: null };
+  if (!r.ok) throw new Error(`GitHub respondeu ${r.status} ao ler ${nome}`);
+  const j = await r.json();
+  return { json: JSON.parse(b64d(j.content)), sha: j.sha };
+}
+
+async function carregar(){
+  if (!cfg?.token || !cfg?.repo) { mostrar('config'); return; }
+  sync('a sincronizar…');
+  try {
+    const [d, e] = await Promise.all([lerFicheiro('dados.json'), lerFicheiro('estado.json')]);
+    dados = Object.assign(vazio(), d.json || {});
+    shaDados = d.sha;
+    estadoPub = e.json || { posts: {}, alerta: null };
+    estadoPub.posts ||= {};
+    localStorage.setItem(CACHE, JSON.stringify({ dados, estadoPub }));
+    sync('sincronizado');
+  } catch (err) {
+    const c = lerLS(CACHE);
+    if (c && !dados) { dados = c.dados; estadoPub = c.estadoPub; }
+    sync('offline');
+    toast(err.message);
+  }
+  render();
+}
+
+class Conflito extends Error {}
+
+async function gravar(msg){
+  const corpo = { message: 'Palco: ' + msg, content: b64e(JSON.stringify(dados, null, 2) + '\n'), branch: 'main' };
+  if (shaDados) corpo.sha = shaDados;
+  const r = await gh(`/repos/${cfg.repo}/contents/dados.json`, { method: 'PUT', body: JSON.stringify(corpo) });
+  if (r.status === 409 || r.status === 422) throw new Conflito();
+  if (!r.ok) throw new Error(`GitHub respondeu ${r.status} ao guardar`);
+  shaDados = (await r.json()).content.sha;
+  localStorage.setItem(CACHE, JSON.stringify({ dados, estadoPub }));
+}
+
+// Aplica uma alteração e grava. Se alguém gravou entretanto (outro dispositivo),
+// recarrega e reaplica a mesma alteração.
+async function alterar(msg, fn){
+  if (!dados) return toast('Ainda sem dados — liga primeiro ao GitHub');
+  fn(dados); render();
+  sync('a guardar…');
+  try {
+    await gravar(msg);
+  } catch (err) {
+    if (!(err instanceof Conflito)) { sync('erro'); toast(err.message); return false; }
+    const d = await lerFicheiro('dados.json');
+    dados = Object.assign(vazio(), d.json || {}); shaDados = d.sha;
+    fn(dados); render();
+    try { await gravar(msg); } catch (e2) { sync('erro'); toast('Não consegui guardar: ' + (e2.message || 'conflito')); return false; }
+  }
+  sync('guardado');
+  return true;
+}
+
+async function publicarJa(){
+  const r = await gh(`/repos/${cfg.repo}/actions/workflows/publicar.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main' }) });
+  if (r.status === 204) toast('Pedido enviado — sai dentro de 1–2 minutos');
+  else toast(`Não consegui arrancar a publicação (${r.status}). O token tem permissão "Actions"?`);
+}
+
+/* ---------- Estado efetivo de cada post ---------- */
+function estadoDe(p){
+  const e = estadoPub.posts[p.id];
+  if (e?.estado === 'publicado') return { estado: 'publicado', ...e };
+  if (e?.estado === 'erro' && (p.tentativa || 0) <= (e.tentativa || 0)) return { estado: 'erro', ...e };
+  return { estado: p.estado };
+}
+
+/* ---------- Horário ---------- */
+function proximaVaga(){
+  const { dias, hora } = dados.horario;
+  const [h, m] = hora.split(':').map(Number);
+  const ocupados = new Set(dados.posts.filter(p => p.estado === 'agendado' && estadoDe(p).estado !== 'publicado')
+    .map(p => new Date(p.agendadoPara).toDateString()));
+  const d = new Date(); d.setSeconds(0, 0);
+  for (let i = 0; i < 60; i++) {
+    const c = new Date(d); c.setDate(d.getDate() + i); c.setHours(h, m, 0, 0);
+    if (c <= new Date()) continue;
+    if (dias.length && !dias.includes(c.getDay())) continue;
+    if (ocupados.has(c.toDateString())) continue;
+    return c;
+  }
+  const c = new Date(); c.setDate(c.getDate() + 1); c.setHours(h, m, 0, 0); return c;
+}
+const paraLocal = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 16); };
+
+/* ---------- Render ---------- */
+function mostrar(v){
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('ativa', s.id === 'v-' + v));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('ativa', b.dataset.v === v));
+  if (v === 'config') preencherConfig();
+  scrollTo(0, 0);
+}
+
+function cartaoPost(p, botoes){
+  const ef = estadoDe(p);
+  const g = p.texto.slice(0, GANCHO), resto = p.texto.slice(GANCHO);
+  const meta = [
+    p.tema ? `<span class="chip">${esc(p.tema)}</span>` : '',
+    ef.estado === 'erro' ? `<span class="chip erro">falhou</span>` : '',
+    ef.estado === 'publicado' ? `<span>${fmtData(ef.em)}</span>` : (p.agendadoPara && p.estado === 'agendado' ? `<span>🗓️ ${fmtData(p.agendadoPara)}</span>` : ''),
+    `<span>${p.texto.length} car.</span>`
+  ].join('');
+  return `<div class="cartao">
+    <div class="meta">${meta}</div>
+    <div class="texto"><span class="gancho">${esc(g)}</span>${resto ? `<div class="resto">${esc(resto)}</div>` : ''}</div>
+    ${ef.estado === 'erro' ? `<p class="meta" style="color:var(--erro)">${esc(ef.erro)}</p>` : ''}
+    <div class="acoes">${botoes}</div>
+  </div>`;
+}
+
+function render(){
+  if (!dados) return;
+  renderAvisos();
+
+  // temas
+  const sel = $('#temaIdeia'), atual = sel.value;
+  sel.innerHTML = dados.temas.map(t => `<option>${esc(t)}</option>`).join('');
+  if (dados.temas.includes(atual)) sel.value = atual;
+
+  // ideias
+  const ideias = dados.ideias.filter(i => !i.usada).sort((a, b) => b.criadaEm.localeCompare(a.criadaEm));
+  selecionadas = new Set([...selecionadas].filter(id => ideias.some(i => i.id === id)));
+  $('#listaIdeias').innerHTML = ideias.length ? ideias.map(i => `
+    <div class="cartao"><div class="sel">
+      <input type="checkbox" data-sel="${i.id}" ${selecionadas.has(i.id) ? 'checked' : ''} aria-label="Selecionar">
+      <div style="flex:1">
+        <div class="meta"><span class="chip">${esc(i.tema)}</span><span>${fmtData(i.criadaEm)}</span></div>
+        <div class="texto">${esc(i.texto)}</div>
+        <div class="acoes"><button class="perigo" data-apagar-ideia="${i.id}">Apagar</button></div>
+      </div>
+    </div></div>`).join('') : '<p class="vazio">Sem ideias. Depois de uma implementação ou formação, regista aqui o que aconteceu.</p>';
+  $('#btGerar').textContent = `Gerar rascunhos (${selecionadas.size})`;
+  $('#btGerar').disabled = !selecionadas.size;
+
+  const posts = dados.posts.map(p => ({ p, ef: estadoDe(p) }));
+  const rasc = posts.filter(x => x.ef.estado === 'rascunho').sort((a, b) => b.p.criadoEm.localeCompare(a.p.criadoEm));
+  const fila = posts.filter(x => x.ef.estado === 'agendado' || x.ef.estado === 'erro').sort((a, b) => (a.p.agendadoPara || '').localeCompare(b.p.agendadoPara || ''));
+  const pub = posts.filter(x => x.ef.estado === 'publicado').sort((a, b) => b.ef.em.localeCompare(a.ef.em));
+
+  $('#listaRascunhos').innerHTML = rasc.length ? rasc.map(({ p }) => cartaoPost(p,
+    `<button class="principal" data-editar="${p.id}">Rever e agendar</button><button class="perigo" data-apagar-post="${p.id}">Apagar</button>`)).join('')
+    : '<p class="vazio">Sem rascunhos. Seleciona ideias e carrega em "Gerar rascunhos".</p>';
+
+  $('#listaFila').innerHTML = fila.length ? fila.map(({ p, ef }) => cartaoPost(p,
+    ef.estado === 'erro'
+      ? `<button class="principal" data-repetir="${p.id}">Tentar de novo</button><button data-editar="${p.id}">Editar</button>`
+      : `<button data-editar="${p.id}">Editar</button><button data-desagendar="${p.id}">Desagendar</button><button data-ja="${p.id}">Publicar já</button>`)).join('')
+    : '<p class="vazio">Nada agendado.</p>';
+
+  $('#listaPublicados').innerHTML = pub.length ? pub.map(({ p, ef }) => cartaoPost(p,
+    ef.link ? `<a class="botao" href="${esc(ef.link)}" target="_blank" rel="noopener">Abrir no LinkedIn</a>` : '')).join('')
+    : '<p class="vazio">Ainda nada publicado.</p>';
+
+  const badge = (el, n) => { el.hidden = !n; el.textContent = n; };
+  badge($('#nRasc'), rasc.length);
+  badge($('#nFila'), fila.length);
+}
+
+function renderAvisos(){
+  const av = [];
+  if (estadoPub.alerta) av.push(`<div class="aviso vermelho">⚠️ ${esc(estadoPub.alerta.mensagem)} <small>(${fmtData(estadoPub.alerta.em)})</small></div>`);
+  if (!dados.tokenLinkedInEm) av.push(`<div class="aviso amarelo">Indica em Config. quando geraste o token do LinkedIn, para te avisar antes de expirar.</div>`);
+  else {
+    const dias = Math.floor((Date.now() - new Date(dados.tokenLinkedInEm)) / 864e5);
+    const faltam = 60 - dias;
+    if (faltam <= 0) av.push(`<div class="aviso vermelho">O token do LinkedIn já expirou. Gera um novo e atualiza o secret LINKEDIN_TOKEN.</div>`);
+    else if (faltam <= 10) av.push(`<div class="aviso amarelo">O token do LinkedIn expira daqui a ${faltam} dia(s). Gera um novo e atualiza o secret.</div>`);
+  }
+  $('#avisos').innerHTML = av.join('');
+}
+
+function preencherConfig(){
+  $('#cfgRepo').value = cfg?.repo || 'jokasman/palco-dados';
+  $('#cfgToken').value = cfg?.token || '';
+  $('#cfgPartilhada').hidden = !dados;
+  if (!dados) return;
+  $('#cfgDias').innerHTML = [1,2,3,4,5,6,0].map(d => `<label><input type="checkbox" value="${d}" ${dados.horario.dias.includes(d) ? 'checked' : ''}>${DIAS[d]}</label>`).join('');
+  $('#cfgHora').value = dados.horario.hora;
+  $('#cfgTemas').value = dados.temas.join(', ');
+  $('#cfgTokenLi').value = dados.tokenLinkedInEm || '';
+}
+
+/* ---------- Gerar e importar ---------- */
+function pedidoClaude(){
+  const ideias = dados.ideias.filter(i => selecionadas.has(i.id)).map(i => ({ id: i.id, tema: i.tema, texto: i.texto }));
+  return `Pedido da app Palco: escreve um post do LinkedIn em inglês para cada ideia, seguindo as instruções do projeto. Responde só com o bloco JSON {"rascunhos":[...]}.\n\n\`\`\`json\n${JSON.stringify({ ideias }, null, 2)}\n\`\`\``;
+}
+
+function extrairJson(txt){
+  const bloco = txt.match(/```(?:json)?\s*([\s\S]*?)```/);
+  let s = bloco ? bloco[1] : txt;
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('Não encontrei JSON na resposta');
+  return JSON.parse(s.slice(a, b + 1));
+}
+
+async function importar(){
+  let j;
+  try { j = extrairJson($('#imTexto').value); } catch (e) { return toast(e.message); }
+  const lista = Array.isArray(j.rascunhos) ? j.rascunhos.filter(r => r && typeof r.texto === 'string' && r.texto.trim()) : [];
+  if (!lista.length) return toast('A resposta não tem rascunhos');
+  const novos = lista.map(r => ({ ...r, id: novoId() }));
+  $('#dlgImportar').close();
+  $('#imTexto').value = '';
+  const ok = await alterar(`${novos.length} rascunho(s) importado(s)`, d => {
+    for (const r of novos) {
+      if (d.posts.some(p => p.id === r.id)) continue;
+      const ideia = d.ideias.find(i => i.id === r.ideiaId);
+      d.posts.push({ id: r.id, ideiaId: r.ideiaId || null, tema: ideia?.tema || '', texto: r.texto.trim(), estado: 'rascunho', criadoEm: new Date().toISOString() });
+      if (ideia) ideia.usada = true;
+    }
+  });
+  if (ok !== false) { selecionadas.clear(); toast(`${novos.length} rascunho(s) importado(s)`); mostrar('rascunhos'); }
+}
+
+/* ---------- Editor ---------- */
+function abrirEditor(id){
+  const p = dados.posts.find(x => x.id === id); if (!p) return;
+  editarId = id;
+  $('#edTexto').value = p.texto;
+  $('#edData').value = paraLocal(p.estado === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) > new Date() ? new Date(p.agendadoPara) : proximaVaga());
+  atualizarContador();
+  $('#dlgEditar').showModal();
+}
+function atualizarContador(){
+  const t = $('#edTexto').value, n = t.length;
+  const c = $('#edContador'); c.textContent = `${n} / ${LIMITE}`; c.classList.toggle('mau', n > LIMITE);
+  const corte = t.slice(0, GANCHO).replace(/\s+\S*$/, '');
+  $('#edGancho').textContent = 'Antes do "ver mais": ' + (corte || '—') + (n > GANCHO ? '…' : '');
+  const pend = (t.match(/\[CONFIRMAR[^\]]*\]/g) || []).length;
+  $('#edAgendar').disabled = n === 0 || n > LIMITE || pend > 0;
+  $('#edAgendar').title = pend ? 'Ainda há [CONFIRMAR] no texto' : '';
+}
+async function guardarEdicao(agendar){
+  const id = editarId, texto = $('#edTexto').value.trim();
+  let quando = null;
+  if (agendar) {
+    quando = new Date($('#edData').value);
+    if (isNaN(quando)) return toast('Escolhe a data');
+    if (quando < new Date(Date.now() - 60000)) return toast('Essa data já passou');
+  }
+  $('#dlgEditar').close();
+  await alterar(agendar ? 'post agendado' : 'rascunho editado', d => {
+    const p = d.posts.find(x => x.id === id); if (!p) return;
+    p.texto = texto;
+    if (agendar) { p.estado = 'agendado'; p.agendadoPara = quando.toISOString(); }
+  });
+  if (agendar) { toast('Agendado para ' + fmtData(quando.toISOString())); mostrar('fila'); }
+}
+
+/* ---------- Eventos ---------- */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => mostrar(b.dataset.v));
+$('#btRecarregar').onclick = carregar;
+
+$('#btAddIdeia').onclick = async () => {
+  const texto = $('#novaIdeia').value.trim(); if (!texto) return;
+  const ideia = { id: novoId(), texto, tema: $('#temaIdeia').value, criadaEm: new Date().toISOString() };
+  $('#novaIdeia').value = '';
+  await alterar('nova ideia', d => { if (!d.ideias.some(i => i.id === ideia.id)) d.ideias.push(ideia); });
+  toast('Ideia guardada');
+};
+
+document.addEventListener('change', e => {
+  const id = e.target.dataset?.sel; if (!id) return;
+  e.target.checked ? selecionadas.add(id) : selecionadas.delete(id);
+  $('#btGerar').textContent = `Gerar rascunhos (${selecionadas.size})`;
+  $('#btGerar').disabled = !selecionadas.size;
+});
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const ds = b.dataset;
+  if (ds.apagarIdeia && confirm('Apagar esta ideia?')) await alterar('ideia apagada', d => { d.ideias = d.ideias.filter(i => i.id !== ds.apagarIdeia); });
+  if (ds.apagarPost && confirm('Apagar este rascunho?')) await alterar('rascunho apagado', d => { d.posts = d.posts.filter(p => p.id !== ds.apagarPost); });
+  if (ds.editar) abrirEditor(ds.editar);
+  if (ds.desagendar) await alterar('post desagendado', d => { const p = d.posts.find(x => x.id === ds.desagendar); if (p) { p.estado = 'rascunho'; delete p.agendadoPara; } });
+  if (ds.repetir) { await alterar('nova tentativa', d => { const p = d.posts.find(x => x.id === ds.repetir); if (p) p.tentativa = (estadoPub.posts[p.id]?.tentativa || 0) + 1; }); await publicarJa(); }
+  if (ds.ja && confirm('Publicar este post agora?')) {
+    const ok = await alterar('publicar já', d => { const p = d.posts.find(x => x.id === ds.ja); if (p) p.agendadoPara = new Date().toISOString(); });
+    if (ok !== false) await publicarJa();
+  }
+});
+
+$('#btGerar').onclick = async () => {
+  try { await navigator.clipboard.writeText(pedidoClaude()); toast('Pedido copiado — cola no projeto Palco do Claude'); }
+  catch { toast('Não consegui copiar automaticamente'); }
+  $('#dlgImportar').showModal();
+};
+$('#btImportar').onclick = () => $('#dlgImportar').showModal();
+$('#imOk').onclick = importar;
+$('#imCancelar').onclick = () => $('#dlgImportar').close();
+
+$('#edTexto').oninput = atualizarContador;
+$('#edAgendar').onclick = () => guardarEdicao(true);
+$('#edGuardar').onclick = () => guardarEdicao(false);
+$('#edCancelar').onclick = () => $('#dlgEditar').close();
+
+$('#btLigar').onclick = () => {
+  const repo = $('#cfgRepo').value.trim().replace(/^https:\/\/github.com\//, '').replace(/\/$/, '');
+  const token = $('#cfgToken').value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) return toast('Preenche o repositório (dono/nome) e o token');
+  cfg = { repo, token };
+  localStorage.setItem(CFG, JSON.stringify(cfg));
+  carregar().then(() => { if (dados) { preencherConfig(); toast('Ligado'); } });
+};
+$('#btRenovei').onclick = () => { $('#cfgTokenLi').value = new Date().toISOString().slice(0, 10); };
+$('#btGuardarCfg').onclick = async () => {
+  const dias = [...document.querySelectorAll('#cfgDias input:checked')].map(i => Number(i.value));
+  const hora = $('#cfgHora').value || '08:00';
+  const temas = $('#cfgTemas').value.split(',').map(s => s.trim()).filter(Boolean);
+  const tokenEm = $('#cfgTokenLi').value || null;
+  await alterar('configuração', d => { d.horario = { dias, hora }; if (temas.length) d.temas = temas; d.tokenLinkedInEm = tokenEm; });
+  toast('Configuração guardada');
+};
+$('#btCopiarInstr').onclick = async () => {
+  try {
+    const md = await (await fetch('instrucoes-claude.md', { cache: 'no-store' })).text();
+    const corpo = md.split(/\n---\n/).slice(1).join('\n---\n').trim() || md;
+    await navigator.clipboard.writeText(corpo);
+    toast('Instruções copiadas');
+  } catch { toast('Não consegui copiar — abre instrucoes-claude.md no repositório'); }
+};
+
+// Ditar (Web Speech API, quando o browser suporta)
+(() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const bt = $('#btDitar');
+  if (!SR) { bt.hidden = true; return; }
+  let rec = null;
+  bt.onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = 'pt-PT'; rec.continuous = true; rec.interimResults = false;
+    rec.onresult = ev => {
+      const ta = $('#novaIdeia');
+      for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) ta.value += (ta.value && !ta.value.endsWith(' ') ? ' ' : '') + ev.results[i][0].transcript.trim();
+    };
+    rec.onend = () => { rec = null; bt.textContent = '🎤'; };
+    rec.onerror = ev => toast('Ditado: ' + ev.error);
+    rec.start(); bt.textContent = '⏹';
+  };
+})();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cfg?.token) carregar(); });
+
+const c = lerLS(CACHE);
+if (c) { dados = c.dados; estadoPub = c.estadoPub; render(); }
+carregar();
+</script>
+</body>
+</html>
