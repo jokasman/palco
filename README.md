@@ -48,7 +48,7 @@ Cria um projeto "Palco" no Claude e cola nas instruções o texto de `instrucoes
 ## Uso semanal
 
 1. **Durante a semana:** depois de uma implementação, formação ou especificação, regista a ideia (dá para ditar 🎤).
-2. **Uma vez por semana (~30 min):** seleciona 2–3 ideias → "Gerar rascunhos" (copia o pedido) → cola no projeto Palco do Claude → copia a resposta → "Importar".
+2. **Uma vez por semana (~30 min):** seleciona 2–3 ideias → "Gerar rascunhos" (copia o pedido) → cola no projeto Palco do Claude → responde às perguntas dele → quando devolver o JSON, copia-o → "Importar".
 3. Em Rascunhos: revê, completa os `[CONFIRMAR: …]` (a app não deixa agendar enquanto houver algum) e agenda. A data proposta é a próxima vaga livre.
 4. O GitHub Actions publica sozinho (corre de hora a hora; o post sai até ~1 h depois da hora marcada). "Publicar já" envia na hora.
 

@@ -144,7 +144,7 @@ dialog::backdrop{background:#0007}
 
 <dialog id="dlgImportar">
   <b>Importar rascunhos</b>
-  <p class="meta">1. O pedido já foi copiado — cola-o no projeto "Palco" do Claude.<br>2. Copia a resposta inteira e cola-a aqui.</p>
+  <p class="meta">1. O pedido já foi copiado — cola-o no projeto "Palco" do Claude.<br>2. Responde às perguntas do Claude.<br>3. Quando ele devolver o bloco JSON, copia-o e cola-o aqui.</p>
   <textarea id="imTexto" rows="10" placeholder='{"rascunhos":[…]}'></textarea>
   <div class="acoes">
     <button id="imOk" class="principal">Importar</button>
@@ -392,7 +392,7 @@ function preencherConfig(){
 /* ---------- Gerar e importar ---------- */
 function pedidoClaude(){
   const ideias = dados.ideias.filter(i => selecionadas.has(i.id)).map(i => ({ id: i.id, tema: i.tema, texto: i.texto }));
-  return `Pedido da app Palco: escreve um post do LinkedIn em inglês para cada ideia, seguindo as instruções do projeto. Responde só com o bloco JSON {"rascunhos":[...]}.\n\n\`\`\`json\n${JSON.stringify({ ideias }, null, 2)}\n\`\`\``;
+  return `Pedido da app Palco: quero um post do LinkedIn em inglês para cada ideia, seguindo as instruções do projeto. Começa pelas perguntas do passo 1; só depois das minhas respostas me dás o bloco JSON {"rascunhos":[...]}.\n\n\`\`\`json\n${JSON.stringify({ ideias }, null, 2)}\n\`\`\``;
 }
 
 function extrairJson(txt){
