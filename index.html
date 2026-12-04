@@ -585,7 +585,11 @@ async function importar(){
       if (ideia) ideia.usada = true;
     }
   });
-  if (ok !== false) { selecionadas.clear(); toast(`${novos.length} rascunho(s) importado(s)`); mostrar('rascunhos'); }
+  const semSlides = novos.filter(r => !(Array.isArray(r.slides) && r.slides.length) && dados.ideias.find(i => i.id === r.ideiaId)?.formato === 'carrossel').length;
+  if (ok !== false) {
+    selecionadas.clear(); mostrar('rascunhos');
+    toast(semSlides ? `⚠️ ${semSlides} carrossel(éis) veio sem slides — atualiza as instruções do projeto no Claude e pede-lhe o JSON com slides` : `${novos.length} rascunho(s) importado(s)`);
+  }
 }
 
 /* ---------- Editor ---------- */
