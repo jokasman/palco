@@ -566,6 +566,16 @@ function extrairJson(txt){
   return JSON.parse(s.slice(a, b + 1));
 }
 
+// Aceita slides como {titulo, texto} ou como texto simples (1.ª linha = título)
+function normalizarSlide(x){
+  if (typeof x === 'string') {
+    const [titulo, ...resto] = x.trim().split('\n');
+    return { titulo: (titulo || '').trim(), texto: resto.join('\n').trim() };
+  }
+  if (!x || typeof x !== 'object') return { titulo: '', texto: '' };
+  return { titulo: String(x.titulo ?? x.title ?? '').trim(), texto: String(x.texto ?? x.text ?? x.body ?? '').trim() };
+}
+
 async function importar(){
   let j;
   try { j = extrairJson($('#imTexto').value); } catch (e) { return toast(e.message); }
@@ -579,7 +589,7 @@ async function importar(){
       if (d.posts.some(p => p.id === r.id)) continue;
       const ideia = d.ideias.find(i => i.id === r.ideiaId);
       const post = { id: r.id, ideiaId: r.ideiaId || null, tema: ideia?.tema || '', tipo: 'texto', texto: r.texto.trim(), estado: 'rascunho', criadoEm: new Date().toISOString() };
-      const slides = Array.isArray(r.slides) ? r.slides.filter(x => x && (x.titulo || x.texto)).map(x => ({ titulo: String(x.titulo || '').trim(), texto: String(x.texto || '').trim() })) : [];
+      const slides = Array.isArray(r.slides) ? r.slides.map(normalizarSlide).filter(x => x.titulo || x.texto) : [];
       if (slides.length) { post.tipo = 'carrossel'; post.slides = slides; post.titulo = String(r.titulo || slides[0].titulo || 'Carousel').trim().slice(0, 100); }
       d.posts.push(post);
       if (ideia) ideia.usada = true;
