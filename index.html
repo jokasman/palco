@@ -46,6 +46,7 @@ nav button.ativa{color:var(--azul)}
 .badge{background:var(--azul);color:#fff;border-radius:99px;font-size:10px;padding:0 5px;margin-left:2px}
 .aviso{border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px}
 .aviso.amarelo{background:color-mix(in srgb,var(--aviso) 16%,transparent);color:var(--aviso)}
+.aviso.verde{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .aviso.vermelho{background:color-mix(in srgb,var(--erro) 14%,transparent);color:var(--erro)}
 .vazio{color:var(--suave);text-align:center;padding:24px 8px}
 dialog{border:0;border-radius:14px;padding:16px;width:min(680px,96vw);background:var(--cartao);color:var(--texto)}
@@ -130,6 +131,8 @@ dialog::backdrop{background:#0007}
       <label for="cfgCor">Cor principal</label>
       <input id="cfgCor" type="color" style="height:44px;padding:4px">
       <div class="acoes"><button id="btGuardarCfg" class="principal">Guardar</button></div>
+      <p class="meta" style="margin-top:14px">Testar se o LinkedIn aceita os PDFs dos carrosséis. Não publica nada: o resultado aparece no topo da app em 1–3 minutos.</p>
+      <button id="btTestarCarrossel">Testar envio de carrossel</button>
     </div>
     <div class="cartao">
       <b>Projeto no Claude</b>
@@ -291,9 +294,9 @@ async function alterar(msg, fn){
   return true;
 }
 
-async function publicarJa(){
-  const r = await gh(`/repos/${cfg.repo}/actions/workflows/publicar.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main' }) });
-  if (r.status === 204) toast('Pedido enviado — sai dentro de 1–2 minutos');
+async function publicarJa(modo = ''){
+  const r = await gh(`/repos/${cfg.repo}/actions/workflows/publicar.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { modo } }) });
+  if (r.status === 204) toast(modo ? 'Teste enviado — recarrega a app daqui a 1–3 minutos' : 'Pedido enviado — sai dentro de 1–2 minutos');
   else toast(`Não consegui arrancar a publicação (${r.status}). O token tem permissão "Actions"?`);
 }
 
@@ -523,6 +526,8 @@ function render(){
 
 function renderAvisos(){
   const av = [];
+  const te = estadoPub.teste;
+  if (te && Date.now() - new Date(te.em) < 864e5) av.push(`<div class="aviso ${te.ok ? 'verde' : 'vermelho'}">${te.ok ? '✅' : '⚠️'} Teste de carrossel: ${esc(te.mensagem)} <small>(${fmtData(te.em)})</small></div>`);
   if (estadoPub.alerta) av.push(`<div class="aviso vermelho">⚠️ ${esc(estadoPub.alerta.mensagem)} <small>(${fmtData(estadoPub.alerta.em)})</small></div>`);
   if (!dados.tokenLinkedInEm) av.push(`<div class="aviso amarelo">Indica em Config. quando geraste o token do LinkedIn, para te avisar antes de expirar.</div>`);
   else {
@@ -758,6 +763,19 @@ $('#btGuardarCfg').onclick = async () => {
   const carrossel = { nome: $('#cfgNome').value.trim(), cargo: $('#cfgCargo').value.trim(), cor: $('#cfgCor').value };
   await alterar('configuração', d => { d.horario = { dias, hora }; if (temas.length) d.temas = temas; d.tokenLinkedInEm = tokenEm; d.carrossel = carrossel; });
   toast('Configuração guardada');
+};
+$('#btTestarCarrossel').onclick = async () => {
+  if (!dados) return toast('Liga primeiro ao GitHub');
+  const bt = $('#btTestarCarrossel'); bt.disabled = true; bt.textContent = 'A preparar o teste…';
+  try {
+    const pdf = await gerarPdf([
+      { titulo: 'Palco test', texto: 'Este PDF serve só para testar o envio. Não é publicado.' },
+      { titulo: 'All good', texto: 'Se vires isto no LinkedIn, algo correu mal.' }
+    ], estiloCarrossel());
+    await enviarFicheiro('media/teste.pdf', pdf, 'PDF de teste');
+    await publicarJa('teste-documento');
+  } catch (e) { toast(e.message); }
+  finally { bt.disabled = false; bt.textContent = 'Testar envio de carrossel'; }
 };
 $('#btCopiarInstr').onclick = async () => {
   try {
