@@ -209,7 +209,7 @@ const vazio = () => ({
   temas: ['ERP na prática', 'IA aplicada', 'Construir com IA'],
   horario: { dias: [2, 4], hora: '08:00' },
   tokenLinkedInEm: null,
-  carrossel: { nome: 'Manuel', cargo: 'ERP consultant', cor: '#0A66C2' },
+  carrossel: { nome: 'Manuel Sousa', cargo: 'ERP consultant', cor: '#0A66C2' },
   ideias: [],
   posts: []
 });
@@ -765,7 +765,7 @@ async function importar(){
 
 /* ---------- Editor ---------- */
 let edTipo = 'texto', edSlides = [], tPrev = null;
-const estiloCarrossel = () => ({ nome: 'Manuel', cargo: '', cor: '#0A66C2', ...(dados.carrossel || {}) });
+const estiloCarrossel = () => ({ nome: 'Manuel Sousa', cargo: '', cor: '#0A66C2', ...(dados.carrossel || {}) });
 
 function abrirEditor(id){
   const p = dados.posts.find(x => x.id === id); if (!p) return;
