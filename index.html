@@ -64,6 +64,10 @@ dialog::backdrop{background:#0007}
 .slide-ed .meta{justify-content:space-between}
 .slide-ed .meta button{padding:2px 9px}
 .slide-ed input{margin-bottom:6px;font-weight:600}
+.graf-ed{margin-top:8px;border-top:1px dashed var(--linha);padding-top:6px}
+.graf-ed summary{cursor:pointer;color:var(--azul);font-size:14px;padding:4px 0}
+.graf-ed select,.graf-ed textarea{margin:6px 0}
+.graf-ed input{font-weight:400}
 </style>
 </head>
 <body>
@@ -360,6 +364,20 @@ function desenharSlide(canvas, slide, i, n, estilo){
   const corTitulo = claro ? '#FFFFFF' : escuro;
   const corTexto = claro ? 'rgba(255,255,255,.86)' : '#3A4656';
 
+  if (slide.grafico && graficoValido(slide.grafico)) {
+    // Slide com gráfico: número, título e texto curto em cima; o gráfico ocupa o resto
+    let y = 110;
+    if (!capa && !fim) { ctx.font = `800 64px ${FONTE}`; ctx.fillStyle = cor; ctx.fillText(String(i).padStart(2, '0'), M, y); y += 100; }
+    const tg = ajustar(ctx, slide.titulo, 750, L, 260, 72, 44, 1.12);
+    ctx.font = `750 ${tg.t}px ${FONTE}`; ctx.fillStyle = corTitulo;
+    y = escrever(ctx, tg, M, y, 1.12);
+    if (slide.texto) {
+      const sg = ajustar(ctx, slide.texto, 400, L, 190, 40, 28, 1.4);
+      ctx.font = `400 ${sg.t}px ${FONTE}`; ctx.fillStyle = corTexto;
+      y = escrever(ctx, sg, M, y + 28, 1.4);
+    }
+    desenharGrafico(ctx, slide.grafico, M, y + 60, L, SH - 220 - (y + 60), cor, claro);
+  } else {
   // Bloco de conteúdo centrado na vertical entre o topo e o rodapé
   const TOPO = 110, BASE = SH - 210, ALT = BASE - TOPO;
   const t = capa ? ajustar(ctx, slide.titulo, 800, L, ALT * 0.55, 112, 56, 1.1)
@@ -375,6 +393,7 @@ function desenharSlide(canvas, slide, i, n, estilo){
   ctx.font = `${capa ? 800 : 750} ${t.t}px ${FONTE}`; ctx.fillStyle = corTitulo;
   y = escrever(ctx, t, M, y, lhT);
   if (s) { ctx.font = `400 ${s.t}px ${FONTE}`; ctx.fillStyle = corTexto; escrever(ctx, s, M, y + gap, 1.4); }
+  }
 
   // rodapé
   ctx.fillStyle = claro ? 'rgba(255,255,255,.25)' : '#E2DED5';
@@ -386,6 +405,145 @@ function desenharSlide(canvas, slide, i, n, estilo){
   ctx.font = `600 30px ${FONTE}`; ctx.fillStyle = claro ? 'rgba(255,255,255,.85)' : '#6B7480';
   ctx.fillText(capa ? 'Swipe →' : `${i + 1}/${n}`, SW - M, SH - 130);
   ctx.textAlign = 'left';
+}
+
+/* ---------- Gráficos nos slides ---------- */
+const TIPOS_GRAFICO = { barras: 'Barras', colunas: 'Colunas', linha: 'Linha', numero: 'Número em destaque', 'antes-depois': 'Antes → depois' };
+const valoresGrafico = g => (g?.dados || []).filter(d => Number.isFinite(Number(d.valor)));
+function graficoValido(g){
+  if (!g || !TIPOS_GRAFICO[g.tipo]) return false;
+  const n = valoresGrafico(g).length;
+  return g.tipo === 'numero' ? n >= 1 : g.tipo === 'antes-depois' ? n >= 2 : n >= 2;
+}
+function fmtValor(v, u){
+  const n = Number(v);
+  const txt = Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : String(v);
+  if (!u) return txt;
+  if (/^[€$£]$/.test(u)) return u + txt;
+  return u === '%' ? txt + '%' : `${txt} ${u}`;
+}
+// Barra com a ponta arredondada e a base direita (horizontal ou vertical)
+function barra(ctx, x, y, w, h, r, horizontal){
+  r = Math.max(0, Math.min(r, horizontal ? h / 2 : w / 2, horizontal ? w : h));
+  ctx.beginPath();
+  if (horizontal) { ctx.moveTo(x, y); ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r); ctx.lineTo(x + w, y + h - r); ctx.arcTo(x + w, y + h, x + w - r, y + h, r); ctx.lineTo(x, y + h); }
+  else { ctx.moveTo(x, y + h); ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r); ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r); ctx.lineTo(x + w, y + h); }
+  ctx.closePath(); ctx.fill();
+}
+function cortarTexto(ctx, t, w){ if (ctx.measureText(t).width <= w) return t; while (t.length > 1 && ctx.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; }
+
+function desenharGrafico(ctx, g, x, y, w, h, cor, claro){
+  const dados = valoresGrafico(g).slice(0, 8).map(d => ({ ...d, valor: Number(d.valor) }));
+  const tinta = claro ? '#FFFFFF' : '#16202E', suave = claro ? 'rgba(255,255,255,.75)' : '#5B6573';
+  const neutro = claro ? 'rgba(255,255,255,.35)' : '#C9CED6', linhaBase = claro ? 'rgba(255,255,255,.35)' : '#D9D4CA';
+  const corMarca = claro ? '#FFFFFF' : cor;
+  const temDestaque = dados.some(d => d.destaque);
+  const corDe = d => !temDestaque || d.destaque ? corMarca : neutro;
+  const u = g.unidade || '';
+  ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+  if (g.fonte) { h -= 50; ctx.font = `400 26px ${FONTE}`; ctx.fillStyle = suave; ctx.fillText(cortarTexto(ctx, 'Source: ' + g.fonte, w), x, y + h + 18); }
+  if (h < 120) return;
+
+  if (g.tipo === 'numero') {
+    const d = dados[0];
+    let t = 220; ctx.font = `800 ${t}px ${FONTE}`;
+    while (t > 80 && ctx.measureText(fmtValor(d.valor, u)).width > w) { t -= 10; ctx.font = `800 ${t}px ${FONTE}`; }
+    const yy = y + Math.max(0, (h - t - 90) / 2);
+    ctx.fillStyle = tinta; ctx.fillText(fmtValor(d.valor, u), x, yy);
+    ctx.fillStyle = corMarca; ctx.fillRect(x, yy + t + 10, 120, 10);
+    ctx.font = `500 40px ${FONTE}`; ctx.fillStyle = suave; ctx.fillText(cortarTexto(ctx, d.rotulo || '', w), x, yy + t + 44);
+    return;
+  }
+
+  if (g.tipo === 'antes-depois') {
+    const [a, b] = dados, metade = (w - 100) / 2;
+    let t = 150; ctx.font = `800 ${t}px ${FONTE}`;
+    while (t > 60 && Math.max(ctx.measureText(fmtValor(a.valor, u)).width, ctx.measureText(fmtValor(b.valor, u)).width) > metade) { t -= 6; ctx.font = `800 ${t}px ${FONTE}`; }
+    const yy = y + Math.max(0, (h - t - 120) / 2);
+    ctx.font = `700 ${t}px ${FONTE}`; ctx.fillStyle = suave; ctx.fillText(fmtValor(a.valor, u), x, yy);
+    ctx.font = `800 ${t}px ${FONTE}`; ctx.fillStyle = tinta; ctx.fillText(fmtValor(b.valor, u), x + metade + 100, yy);
+    ctx.font = `400 ${Math.round(t * 0.6)}px ${FONTE}`; ctx.fillStyle = corMarca; ctx.textAlign = 'center'; ctx.fillText('→', x + metade + 50, yy + t * 0.2); ctx.textAlign = 'left';
+    ctx.fillStyle = neutro; ctx.fillRect(x, yy + t + 14, 90, 8);
+    ctx.fillStyle = corMarca; ctx.fillRect(x + metade + 100, yy + t + 14, 120, 10);
+    ctx.font = `500 36px ${FONTE}`; ctx.fillStyle = suave;
+    ctx.fillText(cortarTexto(ctx, a.rotulo || 'Before', metade), x, yy + t + 46);
+    ctx.fillText(cortarTexto(ctx, b.rotulo || 'After', metade), x + metade + 100, yy + t + 46);
+    return;
+  }
+
+  const max = Math.max(...dados.map(d => d.valor), 0) || 1;
+
+  if (g.tipo === 'colunas') {
+    const n = dados.length, slot = w / n, cw = Math.min(110, slot * 0.6), base = y + h - 60;
+    const topo = y + 60, altMax = base - topo;
+    ctx.fillStyle = linhaBase; ctx.fillRect(x, base, w, 2);
+    dados.forEach((d, k) => {
+      const cx = x + slot * k + (slot - cw) / 2, ch = Math.max(4, altMax * Math.max(0, d.valor) / max);
+      ctx.fillStyle = corDe(d); barra(ctx, cx, base - ch, cw, ch, 10, false);
+      ctx.textAlign = 'center';
+      if (!temDestaque || d.destaque || n <= 6) { ctx.font = `700 32px ${FONTE}`; ctx.fillStyle = tinta; ctx.fillText(fmtValor(d.valor, u), cx + cw / 2, base - ch - 44); }
+      ctx.font = `500 28px ${FONTE}`; ctx.fillStyle = suave; ctx.fillText(cortarTexto(ctx, d.rotulo || '', slot - 8), cx + cw / 2, base + 16);
+      ctx.textAlign = 'left';
+    });
+    return;
+  }
+
+  if (g.tipo === 'linha') {
+    const n = dados.length, vals = dados.map(d => d.valor);
+    let lo = Math.min(...vals), hi = Math.max(...vals); if (lo === hi) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+    const base = y + h - 60, topo = y + 70, px = k => x + 30 + (w - 160) * (n === 1 ? 0.5 : k / (n - 1));
+    const py = v => base - (base - topo) * (v - lo) / (hi - lo);
+    ctx.fillStyle = linhaBase; ctx.fillRect(x, base, w, 2);
+    ctx.strokeStyle = corMarca; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); dados.forEach((d, k) => k ? ctx.lineTo(px(k), py(d.valor)) : ctx.moveTo(px(k), py(d.valor))); ctx.stroke();
+    dados.forEach((d, k) => {
+      const rel = k === 0 || k === n - 1 || d.destaque;
+      ctx.fillStyle = claro ? '#16202E' : '#FAF8F3'; ctx.beginPath(); ctx.arc(px(k), py(d.valor), rel ? 16 : 11, 0, 7); ctx.fill();
+      ctx.fillStyle = corMarca; ctx.beginPath(); ctx.arc(px(k), py(d.valor), rel ? 11 : 7, 0, 7); ctx.fill();
+      if (rel) { ctx.font = `700 32px ${FONTE}`; ctx.fillStyle = tinta; ctx.textAlign = k === n - 1 ? 'left' : 'center'; ctx.fillText(fmtValor(d.valor, u), k === n - 1 ? px(k) + 26 : px(k), py(d.valor) - 58); }
+      ctx.textAlign = 'center'; ctx.font = `500 26px ${FONTE}`; ctx.fillStyle = suave;
+      if (n <= 8) ctx.fillText(cortarTexto(ctx, d.rotulo || '', (w - 160) / Math.max(1, n - 1) - 6), px(k), base + 16);
+      ctx.textAlign = 'left';
+    });
+    return;
+  }
+
+  // barras (horizontais): rótulo por cima, barra, valor na ponta
+  const n = dados.length, linhaH = Math.min(150, h / n), bh = Math.min(44, linhaH * 0.38);
+  ctx.font = `700 34px ${FONTE}`;
+  const larguraValor = Math.max(...dados.map(d => ctx.measureText(fmtValor(d.valor, u)).width)) + 24;
+  const wMax = w - larguraValor;
+  dados.forEach((d, k) => {
+    const yy = y + k * linhaH;
+    ctx.font = `500 30px ${FONTE}`; ctx.fillStyle = suave; ctx.fillText(cortarTexto(ctx, d.rotulo || '', w), x, yy);
+    const bw = Math.max(6, wMax * Math.max(0, d.valor) / max), by = yy + 44;
+    ctx.fillStyle = corDe(d); barra(ctx, x, by, bw, bh, 10, true);
+    ctx.font = `700 34px ${FONTE}`; ctx.fillStyle = tinta; ctx.fillText(fmtValor(d.valor, u), x + bw + 16, by + (bh - 34) / 2);
+  });
+}
+
+// Texto do editor ⇄ dados do gráfico ("Rótulo: valor", * no fim para destacar)
+function lerNumero(t){
+  t = String(t).trim().replace(/\s/g, '');
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  else if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  else t = t.replace(',', '.');
+  return Number(t);
+}
+function textoParaDados(txt){
+  return String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^(.*?)[:=]\s*([-\d.,\s]+?)\s*(\*)?\s*$/) || l.match(/^()([-\d.,\s]+?)\s*(\*)?\s*$/);
+    if (!m) return null;
+    const valor = lerNumero(m[2]);
+    return Number.isFinite(valor) ? { rotulo: m[1].trim(), valor, ...(m[3] ? { destaque: true } : {}) } : null;
+  }).filter(Boolean);
+}
+const dadosParaTexto = dados => (dados || []).map(d => `${d.rotulo ? d.rotulo + ': ' : ''}${d.valor}${d.destaque ? ' *' : ''}`).join('\n');
+function normalizarGrafico(g){
+  if (!g || typeof g !== 'object' || !TIPOS_GRAFICO[g.tipo]) return undefined;
+  const dados = (Array.isArray(g.dados) ? g.dados : []).map(d => ({ rotulo: String(d?.rotulo ?? d?.label ?? '').trim(), valor: typeof d?.valor === 'number' ? d.valor : lerNumero(d?.valor ?? d?.value), ...(d?.destaque ? { destaque: true } : {}) })).filter(d => Number.isFinite(d.valor));
+  return { tipo: g.tipo, dados, unidade: String(g.unidade || '').trim(), fonte: String(g.fonte || '').trim() };
 }
 
 function montarPdf(imagens, w, h){
@@ -573,7 +731,10 @@ function normalizarSlide(x){
     return { titulo: (titulo || '').trim(), texto: resto.join('\n').trim() };
   }
   if (!x || typeof x !== 'object') return { titulo: '', texto: '' };
-  return { titulo: String(x.titulo ?? x.title ?? '').trim(), texto: String(x.texto ?? x.text ?? x.body ?? '').trim() };
+  const out = { titulo: String(x.titulo ?? x.title ?? '').trim(), texto: String(x.texto ?? x.text ?? x.body ?? '').trim() };
+  const g = normalizarGrafico(x.grafico);
+  if (g) out.grafico = g;
+  return out;
 }
 
 async function importar(){
@@ -629,7 +790,21 @@ function desenharEditorSlides(){
         <span>${i > 0 ? `<button data-sobe-slide="${i}" title="Subir">↑</button>` : ''} <button class="perigo" data-tira-slide="${i}" title="Remover">✕</button></span></div>
       <input data-slide-titulo="${i}" value="${esc(sl.titulo)}" placeholder="Título">
       <textarea data-slide-texto="${i}" rows="3" placeholder="Texto">${esc(sl.texto)}</textarea>
+      ${i > 0 && !(i === n - 1 && n > 2) ? editorGrafico(sl, i) : ''}
     </div>`).join('');
+}
+
+function editorGrafico(sl, i){
+  const g = sl.grafico || { tipo: '', dados: [], unidade: '', fonte: '' };
+  return `<details class="graf-ed" ${sl.grafico ? 'open' : ''}><summary>📊 Gráfico${sl.grafico ? ' · ' + esc(TIPOS_GRAFICO[g.tipo] || '') : ''}</summary>
+    <select data-g-tipo="${i}">
+      <option value="">Sem gráfico</option>
+      ${Object.entries(TIPOS_GRAFICO).map(([k, v]) => `<option value="${k}" ${g.tipo === k ? 'selected' : ''}>${v}</option>`).join('')}
+    </select>
+    <textarea data-g-dados="${i}" rows="4" placeholder="Um valor por linha, ex.:&#10;Scope changes: 42 *&#10;Data migration: 31&#10;(* no fim = destacar)">${esc(dadosParaTexto(g.dados))}</textarea>
+    <div class="linha"><input data-g-unidade="${i}" value="${esc(g.unidade)}" placeholder="Unidade: %, €, weeks"><input data-g-fonte="${i}" value="${esc(g.fonte)}" placeholder="Fonte (opcional)"></div>
+    <p class="meta">${{ numero: '1 valor', 'antes-depois': '2 valores: antes e depois' }[g.tipo] || '2 a 8 valores'}. Usa só números reais.</p>
+  </details>`;
 }
 
 function desenharPreview(){
@@ -650,6 +825,8 @@ function problemasEdicao(){
   if (edTipo === 'carrossel') {
     if (edSlides.length < 2) return 'Um carrossel precisa de pelo menos 2 slides';
     if (edSlides.some(x => !x.titulo.trim())) return 'Há slides sem título';
+    const semDados = edSlides.findIndex(x => x.grafico && !graficoValido(x.grafico));
+    if (semDados >= 0) return `O gráfico do slide ${semDados + 1} ainda não tem valores suficientes`;
     if (!$('#edTitulo').value.trim()) return 'Falta o título do documento';
   }
   return '';
@@ -667,7 +844,7 @@ function atualizarContador(){
 
 async function guardarEdicao(agendar){
   const id = editarId, texto = $('#edTexto').value.trim();
-  const titulo = $('#edTitulo').value.trim(), slides = edSlides.map(x => ({ titulo: x.titulo.trim(), texto: x.texto.trim() }));
+  const titulo = $('#edTitulo').value.trim(), slides = edSlides.map(x => ({ titulo: x.titulo.trim(), texto: x.texto.trim(), ...(x.grafico ? { grafico: x.grafico } : {}) }));
   const carrossel = edTipo === 'carrossel';
   let quando = null, documento = null;
   if (agendar) {
@@ -714,6 +891,20 @@ $('#edSlides').addEventListener('input', e => {
   const ds = e.target.dataset;
   if (ds.slideTitulo !== undefined) edSlides[+ds.slideTitulo].titulo = e.target.value;
   if (ds.slideTexto !== undefined) edSlides[+ds.slideTexto].texto = e.target.value;
+  const gi = ds.gTipo ?? ds.gDados ?? ds.gUnidade ?? ds.gFonte;
+  if (gi !== undefined) {
+    const sl = edSlides[+gi];
+    if (ds.gTipo !== undefined) {
+      if (!e.target.value) delete sl.grafico;
+      else sl.grafico = { dados: [], unidade: '', fonte: '', ...(sl.grafico || {}), tipo: e.target.value };
+      desenharEditorSlides(); // atualiza a dica do número de valores
+    } else {
+      sl.grafico ||= { tipo: 'barras', dados: [], unidade: '', fonte: '' };
+      if (ds.gDados !== undefined) sl.grafico.dados = textoParaDados(e.target.value);
+      if (ds.gUnidade !== undefined) sl.grafico.unidade = e.target.value.trim();
+      if (ds.gFonte !== undefined) sl.grafico.fonte = e.target.value.trim();
+    }
+  }
   agendarPreview(); atualizarContador();
 });
 $('#edAddSlide').onclick = () => {

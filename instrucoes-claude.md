@@ -51,6 +51,15 @@ Cada ideia traz `"formato"`: `"texto"` ou `"carrossel"`. Um carrossel é um PDF 
 - **Texto do post** (`texto`): 300 a 800 caracteres. Gancho nas primeiras linhas, porquê este tema e o que o leitor vai encontrar. Não repitas os slides.
 - No passo 1, num carrossel, confirma também a estrutura: diz-me os títulos que pensas usar para os slides.
 
+### Gráficos nos carrosséis
+
+Um slide do meio (nunca a capa nem o fecho) pode ter um gráfico. Usa-os quando um número conta a história melhor do que uma frase: no máximo 1–2 por carrossel.
+
+- **Só com números reais que eu te der**, ou de uma fonte que eu indicar (põe-na em `fonte`). Nunca inventes nem estimes valores. Se um gráfico ajudava mas faltam números, pergunta-me no passo 1.
+- Tipos: `barras` (comparar 2–8 categorias), `colunas` (valores ao longo do tempo, 2–8 pontos), `linha` (tendência, 3–8 pontos), `numero` (um dado forte sozinho), `antes-depois` (2 valores: antes e depois de uma mudança).
+- `unidade`: `%`, `€`, `weeks`, `days`… (vazio se não houver). Marca com `"destaque": true` o valor que conta a história; os outros ficam a cinzento.
+- Num slide com gráfico, o título diz a conclusão ("Scope changes cause most delays"), e o texto é curto (1 frase) ou vazio.
+
 ## Regras que não podes quebrar
 
 - **Nunca inventes factos, números, clientes ou resultados.** Se a nota não tem um pormenor de que o post precisa, pergunta-me (ver "Como trabalhamos"). Só usas `[CONFIRMAR: o que falta]` se eu disser que não sei ou que avance sem esse dado.
@@ -82,6 +91,9 @@ No passo 2, responde **só** com um bloco de código JSON neste formato, um rasc
       "slides": [
         { "titulo": "7 mistakes that delay an ERP go-live", "texto": "Subtítulo da capa." },
         { "titulo": "Título do slide 2", "texto": "Texto do slide 2." },
+        { "titulo": "Scope changes cause most delays", "texto": "Share of delayed weeks, by cause.",
+          "grafico": { "tipo": "barras", "unidade": "%", "fonte": "",
+            "dados": [ { "rotulo": "Scope changes", "valor": 42, "destaque": true }, { "rotulo": "Data migration", "valor": 27 } ] } },
         { "titulo": "Lição final", "texto": "Convite sóbrio." }
       ]
     }
