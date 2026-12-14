@@ -598,20 +598,22 @@ function estadoDe(p){
 }
 
 /* ---------- Horário ---------- */
+// Próxima vaga do horário depois do agendamento mais distante (nunca antes dele, mesmo que haja dias livres pelo meio)
 function proximaVaga(){
   const { dias, hora } = dados.horario;
   const [h, m] = hora.split(':').map(Number);
-  const ocupados = new Set(dados.posts.filter(p => p.estado === 'agendado' && estadoDe(p).estado !== 'publicado')
-    .map(p => new Date(p.agendadoPara).toDateString()));
-  const d = new Date(); d.setSeconds(0, 0);
+  const agora = new Date();
+  const ultimo = dados.posts.filter(p => p.estado === 'agendado' && p.agendadoPara && estadoDe(p).estado !== 'publicado')
+    .reduce((max, p) => Math.max(max, new Date(p.agendadoPara).getTime()), 0);
+  const d = new Date(Math.max(agora.getTime(), ultimo)); d.setHours(0, 0, 0, 0);
+  if (ultimo > agora.getTime()) d.setDate(d.getDate() + 1); // um post por dia: começa no dia a seguir ao último
   for (let i = 0; i < 60; i++) {
     const c = new Date(d); c.setDate(d.getDate() + i); c.setHours(h, m, 0, 0);
-    if (c <= new Date()) continue;
+    if (c <= agora) continue;
     if (dias.length && !dias.includes(c.getDay())) continue;
-    if (ocupados.has(c.toDateString())) continue;
     return c;
   }
-  const c = new Date(); c.setDate(c.getDate() + 1); c.setHours(h, m, 0, 0); return c;
+  const c = new Date(d); c.setDate(c.getDate() + 1); c.setHours(h, m, 0, 0); return c;
 }
 const paraLocal = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 16); };
 
