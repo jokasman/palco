@@ -143,6 +143,7 @@ dialog::backdrop{background:#0007}
       <p class="meta">Cria um projeto "Palco" no Claude e cola estas instruções.</p>
       <button id="btCopiarInstr">Copiar instruções do projeto</button>
     </div>
+    <p class="vazio" id="cfgVersao"></p>
   </section>
 </main>
 
@@ -706,10 +707,17 @@ function renderAvisos(){
   $('#avisos').innerHTML = av.join('');
 }
 
+// Versão = nome da cache do service worker instalado (sw.js apaga as antigas ao ativar)
+async function mostrarVersao(){
+  const ns = ('caches' in window) ? (await caches.keys()).filter(k => /^palco-v\d+$/.test(k)).map(k => +k.slice(7)) : [];
+  $('#cfgVersao').textContent = ns.length ? 'Palco v' + Math.max(...ns) : 'Palco';
+}
+
 function preencherConfig(){
   $('#cfgRepo').value = cfg?.repo || 'jokasman/palco-dados';
   $('#cfgToken').value = cfg?.token || '';
   $('#cfgPartilhada').hidden = !dados;
+  mostrarVersao();
   if (!dados) return;
   $('#cfgDias').innerHTML = [1,2,3,4,5,6,0].map(d => `<label><input type="checkbox" value="${d}" ${dados.horario.dias.includes(d) ? 'checked' : ''}>${DIAS[d]}</label>`).join('');
   $('#cfgHora').value = dados.horario.hora;

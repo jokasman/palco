@@ -22,4 +22,4 @@ App pessoal (PWA, um único `index.html`, sem build) que gere ideias e posts par
 - Gravações na app passam sempre por `alterar(msg, fn)`: em conflito (409/422) recarrega e reaplica `fn`, por isso `fn` tem de ser idempotente.
 - O texto vai para a API em formato "little text": escapar `\ | { } @ [ ] ( ) < > # * _ ~`; hashtags viram `{hashtag|\#|Tag}`.
 - Privacidade primeiro: nada de analytics nem serviços de terceiros; a API do GitHub nunca vai para a cache do service worker.
-- Ao mudar ficheiros da app, subir a versão de `CACHE` em `sw.js`.
+- Ao mudar ficheiros da app, subir a versão de `CACHE` em `sw.js` (é o número que aparece no fundo de Config., "Palco vN").
