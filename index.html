@@ -259,6 +259,7 @@ async function carregar(){
     estadoPub.posts ||= {};
     localStorage.setItem(CACHE, JSON.stringify({ dados, estadoPub }));
     sync('sincronizado');
+    publicarAtrasados();
   } catch (err) {
     const c = lerLS(CACHE);
     if (c && !dados) { dados = c.dados; estadoPub = c.estadoPub; }
@@ -303,6 +304,16 @@ async function publicarJa(modo = ''){
   const r = await gh(`/repos/${cfg.repo}/actions/workflows/publicar.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { modo } }) });
   if (r.status === 204) toast(modo ? 'Teste enviado — recarrega a app daqui a 1–3 minutos' : 'Pedido enviado — sai dentro de 1–2 minutos');
   else toast(`Não consegui arrancar a publicação (${r.status}). O token tem permissão "Actions"?`);
+}
+
+// O agendador do GitHub Actions às vezes só corre horas depois: ao abrir a app, se houver um post já na hora
+// e por publicar, lança o workflow (no máximo de 10 em 10 minutos; o concurrency do workflow evita publicar duas vezes)
+async function publicarAtrasados(){
+  const atrasado = dados.posts.some(p => p.estado === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) <= new Date() && estadoDe(p).estado === 'agendado');
+  if (!atrasado || Date.now() - (+localStorage.getItem('palco.lancado') || 0) < 6e5) return;
+  localStorage.setItem('palco.lancado', Date.now());
+  const r = await gh(`/repos/${cfg.repo}/actions/workflows/publicar.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { modo: '' } }) }).catch(() => null);
+  if (r?.status === 204) toast('Há um post atrasado — a publicar (1–2 minutos)');
 }
 
 // Envia um ficheiro binário (ex.: o PDF do carrossel) para o repositório de dados

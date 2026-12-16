@@ -19,6 +19,7 @@ App pessoal (PWA, um único `index.html`, sem build) que gere ideias e posts par
 - No Actions: Documents API (`initializeUpload` → PUT → esperar `AVAILABLE`) e depois post com `content.media`.
 
 ## Regras
+- O agendador do GitHub Actions atrasa-se horas: ao carregar, `publicarAtrasados()` lança o workflow se houver um post na hora e por publicar (no máximo de 10 em 10 min, `palco.lancado` em localStorage). O `concurrency` do workflow impede publicações duplicadas: não o tirar.
 - Gravações na app passam sempre por `alterar(msg, fn)`: em conflito (409/422) recarrega e reaplica `fn`, por isso `fn` tem de ser idempotente.
 - O texto vai para a API em formato "little text": escapar `\ | { } @ [ ] ( ) < > # * _ ~`; hashtags viram `{hashtag|\#|Tag}`.
 - Privacidade primeiro: nada de analytics nem serviços de terceiros; a API do GitHub nunca vai para a cache do service worker.
