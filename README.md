@@ -8,7 +8,7 @@ Sistema pessoal de publicações no LinkedIn: ideias → rascunhos com o Claude 
  1. Regista/dita ideias  ──►  2. Gera rascunhos em inglês
  3. Importa, revê, agenda ◄──      (bloco JSON)
                           ──────────────────────────────────►  dados.json
-                                                               Actions de hora a hora ───────────►  post publicado
+                                                               Actions (relógio Cloudflare) ─────►  post publicado
                           ◄──────────────────────────────────  estado.json (publicado / erro)
 ```
 
@@ -50,7 +50,7 @@ Cria um projeto "Palco" no Claude e cola nas instruções o texto de `instrucoes
 1. **Durante a semana:** depois de uma implementação, formação ou especificação, regista a ideia (dá para ditar 🎤).
 2. **Uma vez por semana (~30 min):** seleciona 2–3 ideias → "Gerar rascunhos" (copia o pedido) → cola no projeto Palco do Claude → responde às perguntas dele → quando devolver o JSON, copia-o → "Importar".
 3. Em Rascunhos: revê, completa os `[CONFIRMAR: …]` (a app não deixa agendar enquanto houver algum) e agenda. A data proposta é a próxima vaga do horário depois do agendamento mais distante (os novos posts vão sempre para a frente).
-4. O GitHub Actions publica sozinho (está marcado de hora a hora, mas o GitHub às vezes só o corre horas depois). Se abrires a app e houver um post já na hora e por publicar, a app lança a publicação sozinha. "Publicar já" envia na hora.
+4. Publica sozinho, até ~6 min depois da hora marcada: um Worker do Cloudflare (`palco-relogio`, ver o README do `palco-dados`) verifica de 5 em 5 minutos se há um post na hora e arranca o GitHub Actions. O agendador do próprio GitHub não serve para isto (atrasa-se horas). Rede de segurança: se abrires a app e houver um post na hora e por publicar, a app lança a publicação (e avisa se o relógio parecer parado). "Publicar já" envia na hora.
 
 ## Carrosséis
 
@@ -61,4 +61,4 @@ Ao registar uma ideia, escolhe o formato **Carrossel**. O Claude escreve os slid
 - Publica no máximo **um post por execução**, para nunca saírem vários seguidos.
 - Se a publicação falhar, o post aparece em Agendados com o erro e o botão "Tentar de novo". Falhas do token aparecem como aviso vermelho no topo, e o GitHub manda-te um email.
 - Versão da API: variável `LINKEDIN_VERSION` em `palco-dados` (por omissão `202608`). Quando o LinkedIn retirar essa versão (~1 ano), muda para uma mais recente no formato `AAAAMM`.
-- Custos: zero. O Actions usa ~480 min/mês dos 2000 grátis para repositórios privados.
+- Custos: zero. O Actions gasta ~1 min por post (mais 1–2 execuções de reserva por dia), dos 2000 grátis por mês para repositórios privados; o Worker cabe no plano grátis do Cloudflare.
