@@ -215,7 +215,7 @@ const vazio = () => ({
   posts: []
 });
 
-function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('ver'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('ver'), 2600); }
+function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = msg; t.classList.add('ver'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('ver'), ms); }
 function sync(msg){ $('#estadoSync').textContent = msg; }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtData = iso => iso ? new Date(iso).toLocaleString('pt-PT', { weekday:'short', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
@@ -306,14 +306,19 @@ async function publicarJa(modo = ''){
   else toast(`Não consegui arrancar a publicação (${r.status}). O token tem permissão "Actions"?`);
 }
 
-// O agendador do GitHub Actions às vezes só corre horas depois: ao abrir a app, se houver um post já na hora
-// e por publicar, lança o workflow (no máximo de 10 em 10 minutos; o concurrency do workflow evita publicar duas vezes)
+// Quem publica à hora é o Worker do Cloudflare (palco-dados/worker), de 5 em 5 min. Rede de segurança: ao abrir
+// a app, se houver um post já na hora e por publicar, lança o workflow (no máximo de 10 em 10 minutos; o concurrency
+// do workflow evita publicar duas vezes). Mais de 15 min de atraso quer dizer que o relógio parou: avisa.
 async function publicarAtrasados(){
-  const atrasado = dados.posts.some(p => p.estado === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) <= new Date() && estadoDe(p).estado === 'agendado');
-  if (!atrasado || Date.now() - (+localStorage.getItem('palco.lancado') || 0) < 6e5) return;
+  const atrasados = dados.posts.filter(p => p.estado === 'agendado' && p.agendadoPara && new Date(p.agendadoPara) <= new Date() && estadoDe(p).estado === 'agendado');
+  if (!atrasados.length || Date.now() - (+localStorage.getItem('palco.lancado') || 0) < 6e5) return;
   localStorage.setItem('palco.lancado', Date.now());
+  const minutos = Math.round((Date.now() - Math.min(...atrasados.map(p => +new Date(p.agendadoPara)))) / 6e4);
   const r = await gh(`/repos/${cfg.repo}/actions/workflows/publicar.yml/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { modo: '' } }) }).catch(() => null);
-  if (r?.status === 204) toast('Há um post atrasado — a publicar (1–2 minutos)');
+  if (r?.status !== 204) return;
+  toast(minutos > 15
+    ? `Post ${minutos >= 120 ? Math.round(minutos / 60) + ' h' : minutos + ' min'} atrasado — a publicar agora. O relógio do Cloudflare parece parado: vê o README do palco-dados.`
+    : 'Há um post na hora — a publicar (1–2 minutos)', minutos > 15 ? 10000 : 2600);
 }
 
 // Envia um ficheiro binário (ex.: o PDF do carrossel) para o repositório de dados
